@@ -696,3 +696,11 @@ table.auto-sort > thead th::after { content: " ↕"; opacity: .3; font-size: .85
 table.auto-sort > thead th[data-sort-dir="asc"]::after { content: " ▲"; opacity: 1; color: var(--accent, #7c5cff); }
 table.auto-sort > thead th[data-sort-dir="desc"]::after { content: " ▼"; opacity: 1; color: var(--accent, #7c5cff); }
 .list-sort { margin-top: 10px; }
+
+/* "how big is this" flags on presales / sign-ups / deals */
+.big-flag { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 12.5px; margin-bottom: 4px; }
+.big-flag b { padding: 2px 9px; border-radius: 999px; font-size: 12px; letter-spacing: .01em; }
+.big-flag.big b { background: linear-gradient(90deg, #ff5a36, #ff2d75); color: #fff; box-shadow: 0 0 12px rgba(255, 70, 90, .45); }
+.big-flag.worth b { background: color-mix(in srgb, #ffb020 22%, transparent); color: #ffcf6b; border: 1px solid rgba(255, 176, 32, .5); }
+.big-flag span { color: var(--text-2, #aab); }
+.deal.is-big { border-color: rgba(255, 70, 90, .65); box-shadow: 0 0 0 1px rgba(255, 70, 90, .35), 0 6px 22px rgba(255, 45, 117, .15); }

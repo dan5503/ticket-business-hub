@@ -26,6 +26,7 @@ export const renderDeals = (root) => renderInbox(root, "deals");
 export const renderSignups = (root) => renderInbox(root, "signups");
 
 async function renderInbox(root, mode) {
+  const prioP = sb.from("deal_priority").select("id,score,top_artist,my_n,my_profit,my_roi,plt_n,p7_n,charts,best_rank,listeners").then((r) => r.data || []).catch(() => []);
   const [emails, sources, sales, inv, plt] = await Promise.all([
     fetchAll("deal_emails", "id,gmail_id,received_at,sender_name,sender_email,subject,kind,artists,codes,starts_at,ends_at,link,summary,pinned,done,discount,event_name,venue,city,event_dates,buy_link,buy_site,buy_note", "received_at").catch(() => []),
     fetchAll("deal_sources", "id,name,url,category,status,email_used,note,signed_up_at", "name").catch(() => []),
@@ -41,6 +42,23 @@ async function renderInbox(root, mode) {
   // ---------- past results for an artist, kept in two separate books ----------
   // "Your sales" = your own Discord sales (#danielbehnam-sales, table sales) and your inventory.
   // "PLT sales"  = company-wide sales from #plt-sales (plt_sales_clean). Never mixed together.
+  // ---------- how big is this? (0–100) ----------
+  // From your own sales, PLT sales, today's music charts and Spotify listeners for the artist, plus stadium / new-tour wording.
+  const prio = new Map((await prioP).map((p) => [p.id, p]));
+  const score = (e) => prio.get(e.id)?.score ?? 0;
+  const BIG = 75, WORTH = 50;
+  const fmtM = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : `${Math.round(n / 1e3)}K`);
+  function bigBadge(e) {
+    const p = prio.get(e.id); if (!p || p.score < WORTH) return "";
+    const why = [
+      p.my_n ? `you've sold ${p.my_n}${p.my_profit ? ` (${p.my_profit < 0 ? "−" : "+"}${fmtMoney(Math.abs(p.my_profit))})` : ""}` : "",
+      p.plt_n ? `${fmtInt(p.plt_n)} PLT sales` : "",
+      p.charts ? `on ${p.charts} chart${p.charts === 1 ? "" : "s"}${p.best_rank <= 10 ? ` (#${p.best_rank})` : ""}` : "",
+      p.listeners ? `${fmtM(p.listeners)} Spotify listeners` : "",
+    ].filter(Boolean).join(" · ");
+    return h("div", { class: `big-flag ${p.score >= BIG ? "big" : "worth"}`, title: "Score out of 100 from your sales, PLT sales, charts and Spotify" },
+      h("b", { text: p.score >= BIG ? `🔥 Big one · ${p.score}` : `Worth a look · ${p.score}` }), why ? h("span", { text: why }) : "");
+  }
   const sameName = (n, k) => n === k || n.startsWith(k + ":") || n.startsWith(k + " -");
   const rowsFor = (book, names) => { const ks = (names || []).map(lc).filter(Boolean); return ks.length ? book.filter((r) => { const n = lc(r.artist); return n && ks.some((k) => sameName(n, k)); }) : []; };
   const pastSales = (names) => rowsFor(sales, names);
@@ -57,16 +75,18 @@ async function renderInbox(root, mode) {
   const verdict = (st) => (st.roi == null ? { t: "No cost on file", c: "" } : st.roi >= 0.2 ? { t: "Good returns", c: "good" } : st.roi >= 0 ? { t: "Thin returns", c: "warn" } : { t: "Lost money", c: "bad" });
   const statLine = (st) => `${fmtInt(st.n)} sale${st.n === 1 ? "" : "s"} · ${fmtInt(st.tix)} tix · ${signed(st.profit)} profit (${pct(st.roi)} ROI) · ${st.wins} of ${st.n} made money${st.last ? ` · last sold ${fmtDate(st.last)}` : ""}`;
   // ---------- sort menu shared by the three lists ----------
-  const SORTS = [["smart", "Smart order"], ["starts", "Starts soonest"], ["ends", "Ends soonest"], ["newest", "Newest email"], ["oldest", "Oldest email"],
+  const SORTS = [["smart", "Smart order"], ["big", "Biggest first"], ["starts", "Starts soonest"], ["ends", "Ends soonest"], ["newest", "Newest email"], ["oldest", "Oldest email"],
     ["discount", "Biggest discount"], ["profit", "Best past profit"], ["roi", "Best past ROI"], ["sales", "Most past sales"], ["artist", "Artist A–Z"]];
   const t = (v, far = 8e15) => (v ? Date.parse(v) || far : far);
   const pastCache = new Map();
   const past = (e) => { const k = (e.artists || []).join("|"); if (!pastCache.has(k)) pastCache.set(k, stats(pastSales(e.artists)) || { n: 0, profit: -1e12, roi: -1e9 }); return pastCache.get(k); };
   const disc = (e) => { const m = String(e.discount || "").match(/(\d+(?:\.\d+)?)\s*%/) || String(e.discount || "").match(/\$\s*(\d+(?:\.\d+)?)/); return m ? +m[1] : -1; };
-  function applySort(list, which, smart) {
+  function applySort(list, which, smart0) {
     const k = UI.sort[which];
+    const smart = (a, b) => (b.pinned - a.pinned) || ((score(b) >= BIG) - (score(a) >= BIG)) || smart0(a, b);
     const by = {
       smart, starts: (a, b) => t(a.starts_at) - t(b.starts_at), ends: (a, b) => t(a.ends_at) - t(b.ends_at),
+      big: (a, b) => score(b) - score(a) || smart(a, b),
       newest: (a, b) => t(b.received_at, 0) - t(a.received_at, 0), oldest: (a, b) => t(a.received_at) - t(b.received_at),
       discount: (a, b) => disc(b) - disc(a), profit: (a, b) => past(b).profit - past(a).profit, roi: (a, b) => (past(b).roi ?? -1e9) - (past(a).roi ?? -1e9),
       sales: (a, b) => past(b).n - past(a).n, artist: (a, b) => (a.artists?.[0] || a.event_name || a.subject || "").localeCompare(b.artists?.[0] || b.event_name || b.subject || ""),
@@ -145,12 +165,13 @@ async function renderInbox(root, mode) {
   function item(e) {
     const u = e.starts_at && e.kind !== "news" ? until(e.starts_at) : null;
     const flags = (e.artists || []).map(pillFor);
-    return h("article", { class: `deal ${e.pinned ? "pinned" : ""} ${e.done ? "is-done" : ""}` },
+    return h("article", { class: `deal ${score(e) >= BIG ? "is-big" : ""} ${e.pinned ? "pinned" : ""} ${e.done ? "is-done" : ""}` },
       h("div", { class: "deal-when" },
         h("span", { class: `pill k-${e.kind}`, text: KINDS[e.kind] }),
         e.starts_at ? h("b", { class: "num", text: when.format(new Date(e.starts_at)) }) : h("span", { class: "muted small", text: `Received ${ago(e.received_at)}` }),
         u ? h("span", { class: `small ${u.c}`, text: u.text }) : ""),
       h("div", { class: "deal-body" },
+        bigBadge(e),
         h("div", { class: "deal-subject", text: e.subject || "(no subject)" }),
         h("div", { class: "muted small", text: [e.sender_name || e.sender_email, e.summary].filter(Boolean).join(" · ") }),
         flags.length || (e.codes || []).length ? h("div", { class: "deal-tags" }, flags, (e.codes || []).map(copy)) : ""),
@@ -226,6 +247,7 @@ async function renderInbox(root, mode) {
     return h("article", { class: `offer ${e.pinned ? "pinned" : ""} ${e.done ? "is-done" : ""}` },
       h("div", { class: "offer-hit" }, h("b", { text: e.discount || "Offer" }), h("span", { class: `small ${ends.c}`, text: ends.t })),
       h("div", { class: "offer-body" },
+        bigBadge(e),
         h("div", { class: "offer-title" }, h("b", { text: title })),
         h("div", { class: "muted small", text: [where, e.event_dates].filter(Boolean).join(" · ") || e.sender_name || "" }),
         e.summary ? h("div", { class: "small", text: e.summary }) : "",
