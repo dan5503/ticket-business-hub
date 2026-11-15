@@ -704,3 +704,9 @@ table.auto-sort > thead th[data-sort-dir="desc"]::after { content: " ▼"; opaci
 .big-flag.worth b { background: color-mix(in srgb, #ffb020 22%, transparent); color: #ffcf6b; border: 1px solid rgba(255, 176, 32, .5); }
 .big-flag span { color: var(--text-2, #aab); }
 .deal.is-big { border-color: rgba(255, 70, 90, .65); box-shadow: 0 0 0 1px rgba(255, 70, 90, .35), 0 6px 22px rgba(255, 45, 117, .15); }
+.big-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 1500px; margin: 10px auto 0; padding: 10px 14px; border-radius: 12px; font-size: 14px; }
+.big-bar.big { background: linear-gradient(90deg, rgba(255, 90, 54, .22), rgba(255, 45, 117, .22)); border: 1px solid rgba(255, 70, 90, .6); }
+.big-bar.worth { background: rgba(255, 176, 32, .14); border: 1px solid rgba(255, 176, 32, .5); }
+.big-bar .spacer { flex: 1; }
+.big-note { display: block; text-decoration: none; color: inherit; }
+@media (max-width: 700px) { .big-bar { margin: 8px 12px 0; } }

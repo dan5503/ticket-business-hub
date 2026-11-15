@@ -53,8 +53,37 @@ const prefs = load(PKEY, { sound: true, desktop: false });
 const bell = $("#bell"), count = $("#bell-count"), panel = $("#notes");
 const baseTitle = document.title;
 
+/* ---------- big presale alerts (🔥 75+ and "worth a look" 50+) ---------- */
+let bigs = [];
+const PAGE_FOR = { signup: "signups", deal: "deals", presale: "presales", onsale: "presales" };
+const bigBar = h("div", { class: "big-bar hidden", role: "status" });
+$("#view").before(bigBar);
+async function markSeen(ids) {
+  if (!ids.length) return;
+  await sb.from("deal_alerts").upsert(ids.map((id) => ({ email_id: id, seen_at: new Date().toISOString() })), { onConflict: "email_id" });
+  bigs = bigs.filter((b) => !ids.includes(b.id)); paintBig(); paintBell();
+}
+function paintBig() {
+  if (!bigs.length) { bigBar.classList.add("hidden"); bigBar.replaceChildren(); return; }
+  const top = bigs[0];
+  const due = top.starts_at ? new Date(top.starts_at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) : "";
+  bigBar.classList.remove("hidden");
+  bigBar.className = `big-bar ${top.score >= 75 ? "big" : "worth"}`;
+  bigBar.replaceChildren(
+    h("b", { text: top.score >= 75 ? "🔥 Big one" : "Worth a look" }),
+    h("span", { text: `${(top.artists || [])[0] || top.subject}${due ? ` · ${top.kind === "signup" ? "sign up by" : "starts"} ${due}` : ""}${bigs.length > 1 ? ` · +${bigs.length - 1} more` : ""}` }),
+    h("span", { class: "spacer" }),
+    h("a", { class: "btn small", href: `#${PAGE_FOR[top.kind] || "presales"}`, onclick: () => markSeen([top.id]) }, "Open"),
+    h("button", { type: "button", class: "small ghost", onclick: () => markSeen(bigs.map((b) => b.id)) }, bigs.length > 1 ? "Dismiss all" : "Dismiss"));
+}
+async function loadBig() {
+  const { data } = await sb.from("deal_alerts_pending").select("id,kind,subject,artists,starts_at,score").is("seen_at", null).order("score", { ascending: false }).limit(20);
+  bigs = data || []; paintBig(); paintBell();
+}
+loadBig(); setInterval(loadBig, 10 * 60000);
+
 function paintBell() {
-  const unread = notes.filter((n) => !n.read).length;
+  const unread = notes.filter((n) => !n.read).length + bigs.length;
   count.textContent = unread > 9 ? "9+" : String(unread);
   count.classList.toggle("hidden", !unread);
   document.title = unread ? `(${unread}) New sale · ${baseTitle}` : baseTitle;
@@ -70,6 +99,11 @@ function paintPanel() {
     prefs.desktop = !prefs.desktop; save(PKEY, prefs); paintPanel();
   } }, `Desktop alerts: ${prefs.desktop ? "on" : "off"}`);
   panel.replaceChildren(
+    ...(bigs.length ? [h("div", { class: "notes-head" }, h("b", { text: "Big presales" })),
+      ...bigs.map((b) => h("a", { class: "note unread big-note", href: `#${PAGE_FOR[b.kind] || "presales"}`, onclick: () => markSeen([b.id]) },
+        h("div", { class: "a", text: `${b.score >= 75 ? "🔥 " : ""}${(b.artists || [])[0] || b.subject}` }),
+        h("div", { class: "p up", text: String(b.score) }),
+        h("div", { class: "m", text: b.subject || "" })))] : []),
     h("div", { class: "notes-head" }, h("b", { text: "New sales" }), h("span", { class: "spacer" }), soundBtn, deskBtn),
     ...(notes.length ? notes.slice(0, 40).map((n) => {
       const up = n.profit >= 0;
