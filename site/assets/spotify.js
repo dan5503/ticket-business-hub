@@ -197,17 +197,6 @@ export async function renderSpotify(root) {
       ], list)));
   }
 
-  // ---------- search ----------
-  const results = h("div");
-  const search = h("input", { type: "search", id: "sp-q", placeholder: "Find any artist in Spotify's top 27,500", "aria-label": "Find an artist" });
-  let t; search.oninput = () => { clearTimeout(t); t = setTimeout(async () => {
-    const v = search.value.trim().replace(/[%_,()\\]/g, " ").trim();
-    if (v.length < 2) return results.replaceChildren();
-    const { data } = await sb.from("spotify_movers").select("*").ilike("name", `%${v}%`).order("listeners", { ascending: false }).limit(8);
-    const list = (data || []).map((a) => ({ ...a, h: hist.get(lc(a.name)), hold: hold.get(lc(a.name)) }));
-    results.replaceChildren(list.length ? h("div", { class: "mt" }, table([["", "", followBtn], ["Artist", "", artistCell], ["Monthly listeners", "r num", (a) => big(a.listeners)], ["Today", "r num", (a) => change(a.daily_change, a.pct_1d)], ["You", "", yours]], list)) : h("p", { class: "muted mt", text: "No artist by that name in the top 27,500." }));
-  }, 300); };
-
   // ---------- charts across platforms ----------
   const followNames = new Set(watch.map((w) => lc(w.name)));
   const youOf = (name) => { const k = lc(name); return { h: hist.get(k), hold: hold.get(k), follow: followNames.has(k) }; };
@@ -315,6 +304,72 @@ export async function renderSpotify(root) {
       list.length ? h("div", { class: "mt" }, table(cols, shown), more) : h("p", { class: "muted mt", text: "This chart didn't load today. It will try again tomorrow morning." }));
   }
 
+
+  // ---------- search: one profile per artist with everything we know ----------
+  const results = h("div");
+  const search = h("input", { type: "search", id: "sp-q", placeholder: "Type an artist: Spotify, every chart, songs, your sales and links", "aria-label": "Find an artist" });
+  const songsOf = (k) => chartRows.filter((r) => r.chart !== "billboard_artist100" && creditedArtists(r.artist, r.title).some((a) => key(a) === k))
+    .sort((a, b) => order.get(a.chart) - order.get(b.chart) || a.rank - b.rank);
+  const enc = encodeURIComponent;
+  const linksFor = (name, sid) => h("div", { class: "art-links" }, [
+    ["Spotify", sid ? `https://open.spotify.com/artist/${sid}` : `https://open.spotify.com/search/${enc(name)}`],
+    ["Apple Music", `https://music.apple.com/us/search?term=${enc(name)}`],
+    ["YouTube", `https://www.youtube.com/results?search_query=${enc(name)}`],
+    ["TikTok", `https://www.tiktok.com/search?q=${enc(name)}`],
+    ["Instagram", `https://www.instagram.com/explore/search/keyword/?q=${enc(name)}`],
+    ["Billboard", `https://www.billboard.com/search/?q=${enc(name)}`],
+    ["Ticketmaster", `https://www.ticketmaster.com/search?q=${enc(name)}`],
+  ].map(([t, u]) => h("a", { class: "btn small ghost", href: u, target: "_blank", rel: "noopener noreferrer", text: `${t} ↗` })));
+  async function profile(x) {
+    const sp = x.sp, k = x.k, name = sp?.name || x.p?.name || x.name, p = x.p;
+    const mine = yoursByKey.get(k) || { h: hist.get(lc(name)), hold: hold.get(lc(name)) };
+    const songs = songsOf(k);
+    const trend = h("div");
+    if (sp) {
+      if (!sparkFor.has(sp.spotify_id)) {
+        const { data } = await sb.from("spotify_history").select("spotify_id,day,listeners").eq("spotify_id", sp.spotify_id).gte("day", new Date(Date.now() - 31 * 86400000).toISOString().slice(0, 10)).order("day");
+        sparkFor.set(sp.spotify_id, data || []);
+      }
+      trend.append(spark(sparkFor.get(sp.spotify_id)));
+    }
+    const stat = (label, val, sub) => h("div", { class: "art-stat" }, h("span", { class: "lbl", text: label }), h("b", {}, val), sub ? h("span", { class: "sub", text: sub }) : "");
+    return h("article", { class: "art-card" },
+      h("div", { class: "art-head" },
+        sp ? followBtn(sp) : "",
+        h("div", {}, h("h3", { text: name }), h("span", { class: "sub", text: [sp ? `#${fmtInt(sp.rank)} on Spotify` : "Not in Spotify's top 27,500", p ? `on ${p.spots.size} chart${p.spots.size === 1 ? "" : "s"} today` : "not on today's charts"].join(" · ") })),
+        h("span", { class: "spacer" }),
+        h("div", {}, youPills(mine), followPill(mine))),
+      h("div", { class: "art-stats" },
+        stat("Monthly listeners", sp ? big(sp.listeners) : "—", sp?.peak ? `${Math.round((sp.listeners / sp.peak) * 100)}% of peak` : ""),
+        stat("Today", sp ? change(sp.daily_change, sp.pct_1d) : "—"),
+        stat("7 days", sp && sp.change_7d != null ? change(sp.change_7d, sp.pct_7d) : "—"),
+        stat("30 days", sp && sp.change_30d != null ? change(sp.change_30d, sp.pct_30d) : "—"),
+        h("div", { class: "art-stat" }, h("span", { class: "lbl", text: "Last 30 days" }), trend)),
+      h("div", { class: "art-sec" }, h("span", { class: "lbl", text: "On the charts today" }), p && p.spots.size ? spots(p) : h("span", { class: "muted", text: "Not on any of the 8 charts today." })),
+      songs.length ? h("div", { class: "art-sec" }, h("span", { class: "lbl", text: `Songs charting (${new Set(songs.map((r) => key(r.title))).size})` }),
+        table([["Chart", "", (r) => SHORT[r.chart]], ["#", "r num", (r) => String(r.rank)], ["Song", "", (r) => h("div", {}, h("b", { text: r.title }), h("span", { class: "sub", text: r.artist }))],
+          ["Move", "num", (r) => { const m = r.move || ""; return /^(new|re)$/i.test(m) ? h("span", { class: "pill good", text: /new/i.test(m) ? "New" : "Back" }) : h("span", { class: /^\+/.test(m) ? "up" : /^-/.test(m) ? "down" : "muted", text: m === "=" ? "–" : m }); }],
+          ...(songs.some((r) => r.metric) ? [["Streams / views", "r num", (r) => (r.metric ? big(r.metric) : "—")]] : [])], songs.slice(0, 25))) : "",
+      linksFor(name, sp?.spotify_id));
+  }
+  let t, seq = 0; search.oninput = () => { clearTimeout(t); t = setTimeout(async () => {
+    const my = ++seq;
+    const v = search.value.trim().replace(/[%_,()\\]/g, " ").trim();
+    if (v.length < 2) return results.replaceChildren();
+    const { data } = await sb.from("spotify_movers").select("*").ilike("name", `%${v}%`).order("listeners", { ascending: false }).limit(6);
+    if (my !== seq) return;
+    const vk = key(v), found = new Map();
+    for (const a of data || []) { const k = key(a.name); if (!found.has(k)) found.set(k, { k, sp: { ...a, h: hist.get(lc(a.name)), hold: hold.get(lc(a.name)) }, p: people.get(k) }); }
+    for (const pp of people.values()) if (pp.k.includes(vk) && !found.has(pp.k) && !combined(pp.name)) found.set(pp.k, { k: pp.k, p: pp, name: pp.name });
+    // exact name first, then biggest
+    const list = [...found.values()].sort((a, b) => (b.k === vk) - (a.k === vk) || (b.sp?.listeners || 0) - (a.sp?.listeners || 0) || (b.p?.spots.size || 0) - (a.p?.spots.size || 0)).slice(0, 5);
+    if (!list.length) return results.replaceChildren(h("p", { class: "muted mt", text: "No artist by that name on Spotify's top 27,500 or today's charts." }));
+    results.replaceChildren(h("p", { class: "muted small mt", text: "Loading…" }));
+    const cards = await Promise.all(list.map(profile));
+    if (my !== seq) return;
+    results.replaceChildren(h("div", { class: "art-list mt" }, cards));
+  }, 300); };
+
   const refresh = h("button", { type: "button" }, "Refresh now");
   refresh.onclick = async () => {
     refresh.disabled = true; refresh.textContent = "Refreshing… (about 30 seconds)";
@@ -334,7 +389,8 @@ export async function renderSpotify(root) {
       card("Top charts", chartBody, "Artists view groups each chart's songs by artist. Instagram doesn't publish a public music chart. Its trending Reels audio is only shown inside the Instagram app."),
       card("Spotify: your artists' listeners", mineBody, days < 8 ? `7-day change fills in after a week of daily snapshots (day ${days} of 8); 30-day after a month. Today's change is live now.` : "Monthly listeners is Spotify's 28-day count of unique listeners."),
       card("Spotify: climbing", climbBody, "Artists gaining listeners fast often sell better. ★ follows an artist so it stays in Your artists."),
-      card("Find an artist on Spotify", h("div", {}, search, results))));
+      h("section", { class: "card", "data-move-key": "find an artist on spotify" }, h("div", { class: "card-head" }, h("h2", { class: "card-title", text: "Find an artist" })),
+        h("div", {}, search, results), h("p", { class: "note-line", text: "Shows Spotify listeners and trend, every chart they're on today with their songs, your sales and tickets, and quick links to each platform and Ticketmaster." }))));
   paintMine(); paintClimb(); paintChart();
   arrange(root, "social");
 }

@@ -710,3 +710,17 @@ table.auto-sort > thead th[data-sort-dir="desc"]::after { content: " ▼"; opaci
 .big-bar .spacer { flex: 1; }
 .big-note { display: block; text-decoration: none; color: inherit; }
 @media (max-width: 700px) { .big-bar { margin: 8px 12px 0; } }
+
+/* Social & Charts: artist profile from search */
+.art-list { display: grid; gap: 12px; }
+.art-card { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: color-mix(in srgb, var(--accent, #7c5cff) 5%, var(--panel, #12141c)); display: grid; gap: 12px; }
+.art-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.art-head h3 { margin: 0; font-family: var(--display, inherit); font-size: 19px; }
+.art-head .spacer { flex: 1; }
+.art-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.art-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); }
+.art-stat b { font-family: var(--mono, monospace); font-size: 17px; }
+.art-stat .lbl, .art-sec > .lbl { font-size: 11.5px; color: var(--text-2, #99a); text-transform: none; }
+.art-sec { display: grid; gap: 6px; }
+.art-links { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 800px) { .art-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
