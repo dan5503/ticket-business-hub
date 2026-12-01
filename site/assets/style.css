@@ -842,3 +842,12 @@ tr.pc-used .pc-code { opacity: .55; text-decoration: line-through; }
 @media (max-width: 760px) { .searchbtn .sb-t { display: none; } }
 @media (max-width: 1450px) { .top-inner .clock, .top-inner .live { display: none; } }
 @media (min-width: 761px) and (max-width: 1150px) { .qchip span { display: none; } }
+/* top bar: keep every card-code chip visible */
+.top-inner .qcodes { flex: 0 0 auto; overflow: visible; }
+.qchip { padding: 6px 10px; }
+.nav.groups .grp { padding: 7px 11px; }
+@media (max-width: 1850px) { .top-inner .clock, .top-inner .live { display: none; } }
+@media (min-width: 761px) and (max-width: 1350px) { .qchip span { display: none; } .searchbtn .sb-t { display: none; } }
+@media (min-width: 761px) and (max-width: 1000px) { .top-inner { flex-wrap: wrap; } .top-inner .qcodes { order: 5; width: 100%; } }
+@media (max-width: 760px) { .top-inner .qcodes { overflow-x: auto; flex: 1 1 100%; } }
+.lc-inv { margin-bottom: 14px; border-color: rgba(255, 176, 32, .5); }

@@ -32,15 +32,45 @@ export async function renderLearning(root) {
   FILTERS.forEach((k) => (UI[k] = "")); // every visit starts with the full picture
   const filters = h("div");
   const out = h("div", { class: "stack" }, h("p", { class: "muted", text: "Crunching your sales…" }));
+  const invBox = h("div");
+  // tickets you still hold for the artist you're looking up
+  let invSeq = 0;
+  async function paintInv() {
+    const my = ++invSeq, a = UI.artist.trim();
+    if (a.length < 2) return invBox.replaceChildren();
+    const like = `%${a.replace(/[%_,()]/g, " ").trim()}%`;
+    const { data: rows } = await sb.from("inventory_outlook").select("artist,venue,event_date,section,row_name,remaining_qty,remaining_cost,expected_profit")
+      .or(`artist.ilike.${like},discord_artist.ilike.${like}`).gte("event_date", new Date().toISOString().slice(0, 10)).gt("remaining_qty", 0).order("event_date").limit(500);
+    if (my !== invSeq) return;
+    const list = rows || [];
+    const shows = [...list.reduce((m, r) => { const k = `${r.event_date}|${r.artist}|${r.venue || ""}`; const g = m.get(k) || { ...r, tix: 0, cost: 0, exp: 0, hasExp: false, seats: [] };
+      g.tix += Number(r.remaining_qty || 0); g.cost += Number(r.remaining_cost || 0); if (r.expected_profit != null) { g.exp += Number(r.expected_profit); g.hasExp = true; }
+      g.seats.push(`${r.section ? `Sec ${r.section}` : ""}${r.row_name ? ` Row ${r.row_name}` : ""} ×${r.remaining_qty}`.trim()); return m.set(k, g); }, new Map()).values()];
+    const tix = shows.reduce((t, s) => t + s.tix, 0), cost = shows.reduce((t, s) => t + s.cost, 0);
+    invBox.replaceChildren(h("section", { class: "card lc-inv" },
+      h("div", { class: "card-head" }, h("h2", { class: "card-title", text: `Your tickets still held: ${a}` }), h("span", { class: "spacer" }), h("a", { class: "small", href: "#inventory", text: "Inventory ›" })),
+      shows.length ? h("div", {},
+        h("p", {}, h("b", { text: `${fmtInt(tix)} tickets` }), ` across ${shows.length} show${shows.length === 1 ? "" : "s"}, ${fmtMoney(cost)} at cost.`),
+        h("div", { class: "table-wrap" }, h("table", {},
+          h("thead", {}, h("tr", {}, ["Show date", "Event", "Venue", "Tickets left", "At cost", "Expected profit", "Seats"].map((t, i) => h("th", { class: i >= 3 && i <= 5 ? "r" : "", text: t })))),
+          h("tbody", {}, shows.map((s) => h("tr", {},
+            h("td", { class: "num", text: new Date(s.event_date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }) }),
+            h("td", {}, h("b", { text: s.artist })), h("td", { text: s.venue || "—" }),
+            h("td", { class: "r num", text: fmtInt(s.tix) }), h("td", { class: "r num", text: fmtMoney(s.cost) }),
+            h("td", { class: `r num ${s.hasExp ? (s.exp >= 0 ? "pos" : "neg") : ""}`, text: s.hasExp ? money(s.exp) : "—" }),
+            h("td", { class: "small", text: s.seats.slice(0, 4).join(", ") + (s.seats.length > 4 ? ` +${s.seats.length - 4} more` : "") }))))))) :
+        h("p", { class: "muted", text: "You're not holding any tickets for upcoming shows that match this artist." })));
+  }
   root.replaceChildren(
     h("div", { class: "page-head" }, h("div", {},
       h("h1", { text: "Learning Center" }),
       h("p", { class: "sub", text: "What sold well, what didn't, and why. Every past sale grouped by section, price paid, timing, row, city and more, so you can see what to go for and what to avoid." }))),
-    filters, out);
+    filters, invBox, out);
 
   let seq = 0, data = null;
   async function load() {
     const my = ++seq;
+    paintInv();
     const from = UI.period === "all" ? null : new Date(Date.now() - Number(UI.period) * 86400000).toISOString().slice(0, 10);
     const args = {
       p_book: UI.book, p_from: from, p_to: null, p_artist: UI.artist || null, p_city: UI.city || null, p_tier: UI.tier || null, p_price: UI.price || null, p_type: UI.type || null, p_sport: UI.sport || null, p_fame: UI.fame || null,
