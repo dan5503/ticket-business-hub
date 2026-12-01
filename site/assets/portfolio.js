@@ -159,6 +159,11 @@ function holdings() {
 const teamMap = () => new Map((TEAM || []).map((t) => [lc(t.artist), t]));
 async function renderPortfolio(root, args) {
   rootEl = root; routeArgs = args || [];
+  // #p/sales/find/<name>: open the sales list already searched for that artist (all time)
+  if (routeArgs[0] === "sales" && routeArgs[1] === "find") {
+    F.q = decodeURIComponent(routeArgs[2] || ""); F.preset = "all"; [F.from, F.to] = presetRange("all");
+    UI.filtersTouched = true; UI.salesPage = 0; routeArgs = ["sales"];
+  }
   if (!ALL || Date.now() - loadedAt > 60000) {
     const [, prefs] = await Promise.all([loadAll(), loadPrefs()]);
     if (prefs && prefs.commission != null) UI.commission = Number(prefs.commission);

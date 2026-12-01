@@ -852,3 +852,5 @@ tr.pc-used .pc-code { opacity: .55; text-decoration: line-through; }
 @media (min-width: 761px) and (max-width: 1000px) { .top-inner { flex-wrap: wrap; } .top-inner .qcodes { order: 5; width: 100%; } }
 @media (max-width: 760px) { .top-inner .qcodes { overflow-x: auto; flex: 1 1 100%; } }
 .lc-inv { margin-bottom: 14px; border-color: rgba(255, 176, 32, .5); }
+a.pill-link { text-decoration: none; cursor: pointer; }
+a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }

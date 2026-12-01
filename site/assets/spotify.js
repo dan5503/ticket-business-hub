@@ -137,9 +137,10 @@ export async function renderSpotify(root) {
   }
   const followBtn = (a) => { const on = watched.has(a.spotify_id); const b = h("button", { type: "button", class: `star ${on ? "on" : ""}`, "aria-pressed": String(on), "aria-label": `${on ? "Unfollow" : "Follow"} ${a.name}`, title: on ? "Following" : "Follow", text: on ? "★" : "☆" }); b.onclick = () => toggleFollow(a, b); return b; };
   const change = (v, p) => h("span", { class: cls(v) }, signed(v), p != null && p !== "" ? h("span", { class: "sub", text: pct(p) }) : "");
+  // tap "tix left" to open those tickets in Inventory, tap "sold" to open those sales
   const yours = (a) => h("div", {},
-    a.hold ? h("span", { class: "pill warn", text: `${fmtInt(a.hold.left)} tix left`, title: `${fmtMoney(a.hold.cost)} at cost · next show ${fmtDate(a.hold.next)}` }) : "",
-    a.h ? h("span", { class: `pill ${a.h.profit >= 0 ? "good" : "bad"}`, text: `${a.h.n} sold · ${a.h.cost ? pct((a.h.profit / a.h.cost) * 100) : ""} ROI` }) : "",
+    a.hold ? h("a", { class: "pill warn pill-link", href: a.name ? `#inventory/find/${encodeURIComponent(a.name)}` : "#inventory", text: `${fmtInt(a.hold.left)} tix left ›`, title: `${fmtMoney(a.hold.cost)} at cost · next show ${fmtDate(a.hold.next)}. Tap to see these tickets in Inventory.` }) : "",
+    a.h ? h("a", { class: `pill pill-link ${a.h.profit >= 0 ? "good" : "bad"}`, href: a.name ? `#p/sales/find/${encodeURIComponent(a.name)}` : "#p/sales", text: `${a.h.n} sold · ${a.h.cost ? pct((a.h.profit / a.h.cost) * 100) : ""} ROI ›`, title: "Tap to see these sales" }) : "",
     !a.hold && !a.h ? h("span", { class: "muted", text: "—" }) : "");
   const artistCell = (a) => h("div", {}, h("a", { class: "link-like", href: `https://open.spotify.com/artist/${a.spotify_id}`, target: "_blank", rel: "noopener noreferrer", text: a.name }), h("span", { class: "sub", text: `#${fmtInt(a.rank)} on Spotify` }));
   const table = (cols, list) => h("div", { class: "table-wrap" }, h("table", {},
@@ -226,7 +227,7 @@ export async function renderSpotify(root) {
   const order = new Map(CHARTS.map(([c], i) => [c, i]));
   const spots = (p) => h("div", { class: "spots" }, [...p.spots.entries()].sort((a, b) => order.get(a[0]) - order.get(b[0])).map(([c, r]) =>
     h("span", { class: `spot ${r.rank <= 10 ? "top" : ""}`, title: `${CHARTS[order.get(c)][1]} #${r.rank}${c === "billboard_artist100" ? "" : `: ${r.title}`}${r.move ? ` (${r.move})` : ""}` }, h("b", { text: SHORT[c] }), ` #${r.rank}`)));
-  const youPills = (a) => (a.h || a.hold ? yours({ h: a.h, hold: a.hold }) : "");
+  const youPills = (a) => (a.h || a.hold ? yours({ h: a.h, hold: a.hold, name: a.name }) : "");
   const followPill = (a) => (a.follow && !a.h && !a.hold ? h("span", { class: "pill", text: "Following" }) : "");
   const score = (p) => p.spots.size * 1000 - [...p.spots.values()].reduce((t, r) => t + Math.min(r.rank, 200), 0) / 10;
 
@@ -273,7 +274,7 @@ export async function renderSpotify(root) {
     const seg = h("div", { class: "seg wrap", role: "group", "aria-label": "Chart" }, choices.map(([k, t]) =>
       h("button", { type: "button", class: UI.chart === k ? "on" : "", "aria-pressed": String(UI.chart === k), onclick: () => { UI.chart = k; UI.chartN = 50; paintChart(); } }, t)));
     const mv = (r) => { const m = r.move || ""; return (/^(new|re)$/i.test(m) ? h("span", { class: "pill good", text: /new/i.test(m) ? "New" : "Back" }) : h("span", { class: /^\+/.test(m) ? "up" : /^-/.test(m) ? "down" : "muted", text: m === "=" ? "–" : m })); };
-    const you = (r) => { const hit = creditedArtists(r.artist, r.title).map((a) => yoursByKey.get(key(a))).filter(Boolean); if (!hit.length) return h("span", { class: "muted", text: "" }); const m = hit.reduce((o, x) => ({ h: o.h || x.h, hold: o.hold || x.hold, follow: o.follow || x.follow }), {}); return h("div", {}, youPills(m), followPill(m)); };
+    const you = (r) => { const hit = creditedArtists(r.artist, r.title).map((a) => yoursByKey.get(key(a))).filter(Boolean); if (!hit.length) return h("span", { class: "muted", text: "" }); const names = creditedArtists(r.artist, r.title).filter((a) => yoursByKey.get(key(a))); const m = hit.reduce((o, x) => ({ h: o.h || x.h, hold: o.hold || x.hold, follow: o.follow || x.follow }), { name: names[0] }); return h("div", {}, youPills(m), followPill(m)); };
     const isArtistChart = c === "billboard_artist100";
     let list, cols;
     if (artistsMode && !isArtistChart) {

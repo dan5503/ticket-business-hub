@@ -22,7 +22,8 @@ const ago = (iso) => {
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} hour${Math.round(m / 60) === 1 ? "" : "s"} ago` : new Date(iso).toLocaleDateString();
 };
 
-export async function renderInventory(root) {
+export async function renderInventory(root, args = []) {
+  const findQ = args[0] === "find" ? decodeURIComponent(args[1] || "") : "";
   const [items, srcRes, team] = await Promise.all([
     fetchAll("inventory_outlook", COLS, "event_date"),
     sb.from("inventory_sources").select("sheet_url,mapping,last_rows,last_synced_at,last_checked_at,last_status,last_error,via_extension").maybeSingle(),
@@ -37,7 +38,7 @@ export async function renderInventory(root) {
   // Sales offset inventory: each order's tickets minus the tickets sold on that order number.
   const isSold = (p) => p.remaining_qty === 0 && p.quantity > 0;
   const today = todayISO();
-  const reload = () => renderInventory(root);
+  const reload = () => renderInventory(root, args);
 
   const unsold = items.filter((p) => p.remaining_qty > 0);
   const upcoming = unsold.filter((p) => p.event_date && p.event_date >= today);
@@ -224,7 +225,7 @@ export async function renderInventory(root) {
     return [ADD.from || addDays(today, -6), ADD.to || today];
   }
   // ---------- table ----------
-  let show = "all", q = "";
+  let show = findQ ? "upcoming" : "all", q = findQ.toLowerCase();
   // default: every order, newest purchase first
   const TF = { boughtFrom: "", boughtTo: "", showFrom: "", showTo: "", group: "", sort: "purchase_date", dir: -1 };
   function table() {
@@ -238,7 +239,7 @@ export async function renderInventory(root) {
     const list = () => {
       const base = sets[show] || items;
       const inRange = (v, f, t) => (!f || (v && v >= f)) && (!t || (v && v <= t));
-      const l = (q ? base.filter((p) => [p.artist, p.venue, p.account, p.order_number, p.section].some((v) => (v || "").toLowerCase().includes(q))) : base)
+      const l = (q ? base.filter((p) => [p.artist, p.discord_artist, p.venue, p.account, p.order_number, p.section].some((v) => (v || "").toLowerCase().includes(q))) : base)
         .filter((p) => inRange(p.purchase_date, TF.boughtFrom, TF.boughtTo) && inRange(p.event_date, TF.showFrom, TF.showTo));
       const NUM = ["quantity", "sold_qty", "remaining_qty", "cost_per", "remaining_cost", "expected_profit"];
       const cmp = (k) => (a, b) => {
@@ -408,5 +409,7 @@ export async function renderInventory(root) {
   root.replaceChildren(
     h("div", { class: "page-head" },
       h("div", {}, h("h1", { text: "Inventory" }), h("p", { class: "sub", text: "Tickets you own, copied automatically from your Google Sheet." }))),
+    findQ ? h("div", { class: "big-bar worth" }, h("b", { text: `Showing tickets on hand for “${findQ}”` }), h("span", { class: "spacer" }), h("a", { class: "btn small", href: "#inventory" }, "Show all inventory")) : "",
     board.el);
+  if (findQ) setTimeout(() => document.getElementById("panel-table-body")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
 }
