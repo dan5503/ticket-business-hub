@@ -478,6 +478,32 @@ const TABVIEWS = {
     const kpi = (label, value, foot, c = "") => h("div", { class: "kpi" }, h("div", { class: "lbl", text: label }), h("div", { class: `v ${c}`, text: value }), h("div", { class: "f", text: foot }));
     const byA = groupBy(losers, (r) => r.artist).sort((a, b) => a.profit - b.profit).slice(0, 10);
     const byV = groupBy(losers, (r) => r.venue).sort((a, b) => a.profit - b.profit).slice(0, 10);
+    // ---------- gains vs losses, month by month ----------
+    function monthCard() {
+      const ms = groupBy(rows, (r) => r.month).sort((x, y) => y.key.localeCompare(x.key)).map((g) => {
+        const gain = g.rows.reduce((t, r) => t + (r.profit > 0 ? r.profit : 0), 0), loss = g.rows.reduce((t, r) => t + (r.profit < 0 ? r.profit : 0), 0);
+        return { ...g, gain, loss, net: gain + loss, share: gain > 0 ? (Math.abs(loss) / gain) * 100 : null };
+      });
+      if (!ms.length) return card("Gains vs losses by month", empty("No sales in this period."));
+      const top = Math.max(1, ...ms.map((m) => Math.max(m.gain, Math.abs(m.loss))));
+      const bar = (m) => h("div", { class: "gl-bar", title: `Gains ${money(m.gain)} · Losses ${money(Math.abs(m.loss))}` },
+        h("span", { class: "gl-half l" }, h("i", { class: "gl-loss", style: { width: `${(Math.abs(m.loss) / top) * 100}%` } })), h("span", { class: "gl-mid" }),
+        h("span", { class: "gl-half r" }, h("i", { class: "gl-gain", style: { width: `${(m.gain / top) * 100}%` } })));
+      const cur = ms[0];
+      const head = h("p", { class: "gl-now" }, h("b", { text: `${monthLabel(cur.key, true)}: ` }),
+        h("span", { class: "up", text: `${money(cur.gain)} gained` }), " vs ", h("span", { class: cur.loss ? "down" : "", text: `${money(Math.abs(cur.loss))} lost` }),
+        ` across ${fmtInt(cur.losses)} losing sale${cur.losses === 1 ? "" : "s"}. `,
+        cur.share != null ? `Losses ate ${fmtPct(cur.share, 1)} of gains, leaving ` : "Net ", h("b", { class: cls(cur.net), text: sm(cur.net) }), ".");
+      return card("Gains vs losses by month", h("div", {}, head, table([
+        ["key", "Month", "", (m) => h("b", { text: monthLabel(m.key, true) })],
+        ["gain", "Gains", "r", (m) => h("span", { class: "up", text: money(m.gain) })],
+        ["loss", "Losses", "r", (m) => h("span", { class: m.loss ? "down" : "muted", text: m.loss ? `-${money(Math.abs(m.loss))}` : "$0" })],
+        ["bar", "Losses ◀ ▶ Gains", "", bar],
+        ["net", "Net", "r", (m) => h("b", { class: cls(m.net), text: sm(m.net) })],
+        ["losses", "Losing sales", "r", (m) => `${fmtInt(m.losses)} of ${fmtInt(m.n)}`],
+        ["share", "Losses vs gains", "r", (m) => h("span", { class: m.share == null ? "muted" : m.share >= 25 ? "down" : m.share >= 10 ? "meh" : "up", text: m.share == null ? "—" : fmtPct(m.share, 1) })]], ms)),
+        null, "Gains = profit from sales that made money. Losses = money lost on sales that lost. Losses vs gains = how much of the month's gains the losses wiped out. Uses the period picked above.");
+    }
     const lossTable = (kind, gs) => gs.length ? table([["key", KIND[kind][0], "", (g) => entityLink(kind, g.key)], ["n", "Losses", "r"], ["profit", "Lost", "r", (g) => h("span", { class: "down", text: sm(g.profit) })]], gs) : empty("No losses here.");
     return h("div", { class: "stack" },
       h("div", { class: "kpis" },
@@ -485,6 +511,7 @@ const TABVIEWS = {
         kpi("Total lost", sm(lost), "Money lost on losing sales", lost < 0 ? "down" : ""),
         kpi("Biggest loss", losers[0] ? sm(losers[0].profit) : "—", losers[0] ? losers[0].artist : "None", losers[0] ? "down" : ""),
         kpi("Barely made money", fmtInt(ehh.length), "Ehh or break-even sales", ehh.length ? "meh" : "")),
+      monthCard(),
       h("div", { class: "grid g-2e" }, card("Losses by artist", lossTable("artist", byA)), card("Losses by venue", lossTable("venue", byV))),
       card(`Losing sales · ${fmtInt(losers.length)}`, losers.length ? table([
         ["day", "Sold", "", (r) => h("span", { class: "num", text: fmtDate(r.day) })],

@@ -724,3 +724,13 @@ table.auto-sort > thead th[data-sort-dir="desc"]::after { content: " ▼"; opaci
 .art-sec { display: grid; gap: 6px; }
 .art-links { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 800px) { .art-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Losses: gains vs losses by month */
+.gl-now { margin: 0 0 10px; font-size: 14px; }
+.gl-bar { display: flex; align-items: center; width: 220px; height: 12px; }
+.gl-bar i { display: block; height: 100%; }
+.gl-half { flex: 1 1 0; display: flex; height: 100%; }
+.gl-half.l { justify-content: flex-end; }
+.gl-bar .gl-loss { background: var(--down, #ff4d6d); border-radius: 4px 0 0 4px; }
+.gl-bar .gl-gain { background: var(--up, #22e39a); border-radius: 0 4px 4px 0; }
+.gl-bar .gl-mid { width: 2px; height: 16px; background: var(--line, #334); flex: none; }

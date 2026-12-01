@@ -9,6 +9,8 @@ function cellText(td) { return (td?.textContent || "").replace(/\s+/g, " ").trim
 function asDate(s) {
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return Date.parse(s.slice(0, 10));
   if (/^\d{1,2}\/\d{1,2}\/\d{2,4}/.test(s)) { const [m, d, y] = s.split(/[/\s]/); return Date.parse(`${y.length === 2 ? "20" + y : y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`); }
+  const my = s.match(/^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? '?(\d{4}|\d{2})$/i); // "November 2026", "Nov 26"
+  if (my) { const v = Date.parse(`${my[1]} 1, ${my[2].length === 2 ? "20" + my[2] : my[2]}`); return isNaN(v) ? null : v; }
   const w = s.replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*,? /i, "");
   if (MONTH.test(w)) { const m = w.match(MONTH)[0]; const v = Date.parse(/\d{4}/.test(m) ? m : `${m}, ${new Date().getFullYear()}`); return isNaN(v) ? null : v; }
   return null;
