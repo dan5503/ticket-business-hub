@@ -847,7 +847,8 @@ tr.pc-used .pc-code { opacity: .55; text-decoration: line-through; }
 .qchip { padding: 6px 10px; }
 .nav.groups .grp { padding: 7px 11px; }
 @media (max-width: 1850px) { .top-inner .clock, .top-inner .live { display: none; } }
-@media (min-width: 761px) and (max-width: 1350px) { .qchip span { display: none; } .searchbtn .sb-t { display: none; } }
+@media (min-width: 761px) and (max-width: 1480px) { .qchip span { display: none; } .searchbtn .sb-t { display: none; } }
+@media (min-width: 1481px) and (max-width: 1600px) { .searchbtn .sb-t { display: none; } }
 @media (min-width: 761px) and (max-width: 1000px) { .top-inner { flex-wrap: wrap; } .top-inner .qcodes { order: 5; width: 100%; } }
 @media (max-width: 760px) { .top-inner .qcodes { overflow-x: auto; flex: 1 1 100%; } }
 .lc-inv { margin-bottom: 14px; border-color: rgba(255, 176, 32, .5); }
