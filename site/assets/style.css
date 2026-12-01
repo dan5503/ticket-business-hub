@@ -813,3 +813,9 @@ tr.pc-used .pc-code { opacity: .55; text-decoration: line-through; }
 .cv-line { display: grid; grid-template-columns: 120px 1fr auto; gap: 8px; align-items: center; }
 .cv-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 @media (max-width: 560px) { .cv-form { grid-template-columns: 1fr; } .cv-list { grid-template-columns: 1fr; } }
+.tabs-wrap { display: grid; gap: 8px; }
+.subtabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.subtabs a { font-size: 13px; font-weight: 600; color: var(--text-2); padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); }
+.subtabs a:hover { color: var(--text); text-decoration: none; }
+.subtabs a.active { color: #fff; background: var(--accent-soft, rgba(91,157,255,.18)); border-color: rgba(91,157,255,.5); }
+.subtabs .count { margin-left: 6px; }

@@ -5,8 +5,8 @@ import { exportCsv } from "./dashboard.js";
 import { loadPrefs, savePrefs, arrange } from "./layout.js";
 
 const COLS = "id,discord_message_id,order_number,artist,venue,city,event_date,section,row_name,quantity,total_sale,total_cost,profit,roi,cost_per,sold_per,purchase_date,purchased_at,sold_date,sold_at,account,marketplace,result,created_at";
-export const MY_TABS = [["month", "TAG & Month"], ["recent", "Day · 3 days · Week"], ["overview", "Overview"], ["sales", "Sales"], ["artists", "Artists"], ["venues", "Venues"], ["insights", "Buy insights"], ["buying", "Buy timing"], ["losses", "Losses"]];
-export const PLT_TABS = [["recent", "Day · 3 days · Week"], ["month", "Month"], ["overview", "Overview"], ["sales", "Sales"], ["artists", "Artists"], ["venues", "Venues"], ["accounts", "Buyer accounts"], ["insights", "Insights"], ["buying", "Buy timing"], ["losses", "Losses"]];
+export const MY_TABS = [["month", "TAG & Month"], ["recent", "Day · 3 days · Week"], ["overview", "Overview"], ["sales", "Sales list"], ["artists", "Artists"], ["venues", "Venues"], ["insights", "Buy insights"], ["buying", "Buy timing"], ["losses", "Losses"]];
+export const PLT_TABS = [["recent", "Day · 3 days · Week"], ["month", "Month"], ["overview", "Overview"], ["sales", "Sales list"], ["artists", "Artists"], ["venues", "Venues"], ["accounts", "Buyer accounts"], ["insights", "Insights"], ["buying", "Buy timing"], ["losses", "Losses"]];
 const KIND = { artist: ["Artist", "Artists", "an artist"], venue: ["Venue", "Venues", "a venue"], account: ["Buyer account", "Buyer accounts", "an account"] };
 const NY = "America/New_York";
 const nyDay = new Intl.DateTimeFormat("en-CA", { timeZone: NY, year: "numeric", month: "2-digit", day: "2-digit" });
@@ -345,10 +345,25 @@ function venueBoard(rows) {
   return vs.length ? table([["key", "Venue", "", (g) => entityLink("venue", g.key)], ["n", "Sales", "r"], ["profit", "Profit", "r", (g) => h("span", { class: cls(g.profit), text: sm(g.profit) })], ["roi", "Avg ROI", "r", (g) => h("span", { class: cls(g.roi), text: sp(g.roi) })], ["winRate", "Win rate", "r", (g) => fmtPct(g.winRate, 0)]], vs) : empty("Not enough sales yet.");
 }
 
+// Four tabs, each holding related views (the old tabs) as a second row of pills.
+const COMBOS = [
+  ["month", "This month", ["month", "recent"]],
+  ["sales", "All sales", ["overview", "sales"]],
+  ["breakdown", "Breakdown", ["artists", "venues", "accounts"]],
+  ["insights", "Insights", ["insights", "buying", "losses"]],
+];
+const lastSub = {};
 function tabsBar(active, t) {
-  return h("nav", { class: "tabs", "aria-label": "Portfolio views" },
-    CFG.tabs.map(([k, label]) => h("a", { href: `#${CFG.base}/${k}`, class: active === k ? "active" : "", "aria-current": active === k ? "page" : null }, label,
-      k === "losses" && t.losses ? h("span", { class: "count", text: fmtInt(t.losses) }) : "")));
+  const groups = COMBOS.map(([gk, label, subs]) => [gk, label, subs.filter((s) => CFG.tabs.some(([k]) => k === s))]).filter((g) => g[2].length);
+  const cur = groups.find((g) => g[2].includes(active));
+  if (cur) lastSub[cur[0]] = active;
+  const labelOf = (k) => (CFG.tabs.find(([x]) => x === k) || [k, k])[1];
+  const top = h("nav", { class: "tabs", "aria-label": "Portfolio views" },
+    groups.map(([gk, label, subs]) => h("a", { href: `#${CFG.base}/${lastSub[gk] || subs[0]}`, class: cur && cur[0] === gk ? "active" : "", "aria-current": cur && cur[0] === gk ? "page" : null }, label,
+      gk === "insights" && t.losses ? h("span", { class: "count", text: fmtInt(t.losses), title: "Losing sales" }) : "")));
+  if (!cur || cur[2].length < 2) return top;
+  return h("div", { class: "tabs-wrap" }, top, h("nav", { class: "subtabs", "aria-label": "Views" },
+    cur[2].map((k) => h("a", { href: `#${CFG.base}/${k}`, class: k === active ? "active" : "" }, labelOf(k), k === "losses" && t.losses ? h("span", { class: "count", text: fmtInt(t.losses) }) : ""))));
 }
 
 const card = (title, body, actions = null, note = null) => h("section", { class: "card" }, h("div", { class: "card-head" }, h("h2", { class: "card-title", text: title }), h("span", { class: "spacer" }), actions), body, note ? h("p", { class: "note-line", text: note }) : "");
