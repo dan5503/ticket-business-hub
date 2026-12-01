@@ -8,6 +8,7 @@ import { renderSpotify } from "./spotify.js";
 import { renderLearning } from "./learning.js";
 import { renderDeals, renderPresales, renderSignups } from "./deals.js";
 import { renderCodes, loadQuickCodes, netClass } from "./codes.js";
+import { renderToday } from "./today.js";
 
 await requireSession();
 startIdleTimer(30);
@@ -16,6 +17,7 @@ $("#signout").onclick = async () => { await clearDataCache(); await sb.auth.sign
 
 /* ---------- menu: 4 areas, the pages of the current area underneath ---------- */
 const GROUPS = [
+  ["today", "Today", "🏠", [["today", "Today", "today"]]],
   ["money", "Money", "💰", [["p/month", "Your sales", "p"], ["plt/overview", "PLT sales", "plt"]]],
   ["buying", "Buying", "🎟", [["presales", "Presales", "presales"], ["signups", "Sign-ups", "signups"], ["deals", "Deals", "deals"], ["inventory", "Inventory", "inventory"], ["codes", "Codes & Cards", "codes"]]],
   ["research", "Research", "📈", [["learning", "Learning Center", "learning"], ["spotify", "Social & Charts", "spotify"]]],
@@ -32,7 +34,7 @@ function paintNav(key) {
     cls === "bb" ? h("span", { class: "bb-i", text: gr[2] }) : "", h("span", { text: gr[1] }), (gr[0] === "buying" ? dots.big || dots.orders : dots[gr[0]]) ? h("i", { class: "dot" }) : "");
   $("#groups").replaceChildren(...GROUPS.map((gr) => btn(gr, "grp")));
   $("#bottombar").replaceChildren(...GROUPS.map((gr) => btn(gr, "bb")));
-  $("#subnav").replaceChildren(...(g ? g[3].map(([hsh, t, k]) => h("a", { href: `#${hsh}`, class: k === key ? "active" : "", "data-nav": k }, t, k === "inventory" && dots.orders ? h("i", { class: "dot" }) : ""))
+  $("#subnav").replaceChildren(...(g && g[3].length > 1 ? g[3].map(([hsh, t, k]) => h("a", { href: `#${hsh}`, class: k === key ? "active" : "", "data-nav": k }, t, k === "inventory" && dots.orders ? h("i", { class: "dot" }) : ""))
     : TOOLS[key] ? [h("span", { class: "muted small", text: TOOLS[key] })] : []));
 }
 function setDot(name, title) { if (title) dots[name] = title; else delete dots[name]; paintNav(currentKey); }
@@ -220,7 +222,7 @@ const plt = makePortfolio({ base: "plt", table: "plt_sales_clean", tabs: PLT_TAB
   emptyText: "Open #plt-sales on discord.com in Chrome, click the ALLPWST Discord Data extension and choose “Sync All History”. Company sales will appear here, separate from yours." });
 
 /* ---------- routing ---------- */
-const views = { codes: renderCodes, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, discord: renderDiscord, links: renderLinks };
+const views = { today: renderToday, codes: renderCodes, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, discord: renderDiscord, links: renderLinks };
 let cleanup = null, lastKey = "", seq = 0, page = null;
 // Each page draws into its own box. If you switch pages while a slow one is still loading,
 // the slow one finishes into its old (now detached) box instead of covering the page you picked.
@@ -228,7 +230,7 @@ async function route() {
   const my = ++seq;
   const hash = decodeURIComponent(location.hash.slice(1));
   const [top, ...rest] = hash.split("/");
-  const key = views[top] ? top : top === "plt" ? "plt" : "p";
+  const key = views[top] ? top : top === "plt" ? "plt" : top === "p" ? "p" : "today";
   currentKey = key; paintNav(key);
   $("#tape").classList.toggle("hidden", key === "plt"); // your personal ticker stays off the company page
   if (typeof cleanup === "function") cleanup();
