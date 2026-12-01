@@ -82,6 +82,19 @@ async function loadBig() {
 }
 loadBig(); setInterval(loadBig, 10 * 60000);
 
+// orders that came in by email but aren't on the Google orders sheet
+const orderBar = h("div", { class: "big-bar big hidden", role: "alert" });
+bigBar.after(orderBar);
+async function loadOrders() {
+  const { data } = await sb.from("order_check").select("id,status,event_name,order_number").in("status", ["missing", "mismatch"]).limit(50);
+  const n = (data || []).length, miss = (data || []).filter((d) => d.status === "missing").length;
+  orderBar.classList.toggle("hidden", !n);
+  if (n) orderBar.replaceChildren(h("b", { text: `⚠ ${miss ? `${miss} order${miss === 1 ? "" : "s"} not on your Google sheet` : `${n} order${n === 1 ? "" : "s"} don't match your sheet`}` }),
+    h("span", { text: `${data[0].event_name || ""} ${data[0].order_number || ""}${n > 1 ? ` · +${n - 1} more` : ""}` }), h("span", { class: "spacer" }),
+    h("a", { class: "btn small", href: "#inventory" }, "Review"));
+}
+loadOrders(); setInterval(loadOrders, 10 * 60000);
+
 function paintBell() {
   const unread = notes.filter((n) => !n.read).length + bigs.length;
   count.textContent = unread > 9 ? "9+" : String(unread);

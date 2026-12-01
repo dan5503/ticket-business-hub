@@ -28,6 +28,7 @@ export async function renderInventory(root) {
     sb.from("inventory_sources").select("sheet_url,mapping,last_rows,last_synced_at,last_checked_at,last_status,last_error,via_extension").maybeSingle(),
     fetchAll("plt_artist_7d", "artist,sales,tickets,avg_sold_per,profit,roi,last_sold_at", "artist").catch(() => []),
   ]);
+  const { data: checks } = await sb.from("order_check").select("id,received_at,site,order_number,event_name,event_date,quantity,total,account,subject,status,problems,sheet_event,sheet_qty,sheet_total,sheet_account,resolved_at").order("received_at", { ascending: false }).limit(400);
   const teamBy = new Map(team.map((t) => [(t.artist || "").trim().toLowerCase(), t]));
   const sm = (v) => (v == null || isNaN(v) ? "—" : `${v >= 0 ? "+" : "-"}${fmtMoney(Math.abs(v))}`);
   const sp = (v) => (v == null || !isFinite(v) ? "—" : `${v >= 0 ? "+" : ""}${Number(v).toFixed(1)}%`);
@@ -364,7 +365,40 @@ export async function renderInventory(root) {
       more);
   }
 
-  const board = await makeBoard("inventory", ["sheet", "overview", "tied", "table", "csv"], {
+  // ---------- order emails vs the Google orders sheet ----------
+  function ordersPanel() {
+    const all = checks || [];
+    const wrong = all.filter((c) => c.status === "missing" || c.status === "mismatch" || c.status === "no order #");
+    const waiting = all.filter((c) => c.status === "waiting");
+    const ok = all.filter((c) => c.status === "ok").length;
+    const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+    const resolve = async (c, btn) => {
+      btn.disabled = true;
+      const { error } = await sb.from("order_emails").update({ resolved_at: new Date().toISOString(), resolved_note: "Handled in hub" }).eq("id", c.id);
+      if (error) { btn.disabled = false; return toast(niceError(error), "error"); }
+      toast("Marked as handled", "ok"); reload();
+    };
+    const row = (c) => h("tr", { class: c.status === "missing" ? "oc-missing" : "" },
+      h("td", {}, h("span", { class: `pill ${c.status === "missing" ? "bad" : c.status === "waiting" ? "" : "warn"}`, text: c.status === "missing" ? "Not on sheet" : c.status === "mismatch" ? "Doesn't match" : c.status === "waiting" ? "Waiting for sync" : "No order #" })),
+      h("td", { class: "num", text: c.order_number || "—" }),
+      h("td", {}, h("b", { text: c.event_name || c.subject || "" }), h("span", { class: "sub", text: [c.event_date ? fmtDate(c.event_date) : "", c.site].filter(Boolean).join(" · ") })),
+      h("td", { class: "small", text: c.account || "" }),
+      h("td", { class: "small", text: c.problems || (c.status === "missing" ? "Order email arrived but this order # isn't on your Google orders sheet. Add it so the back office POs it and it gets listed." : "") }),
+      h("td", { class: "num small", text: when(c.received_at) }),
+      h("td", {}, c.status === "waiting" ? "" : (() => { const b = h("button", { type: "button", class: "small ghost" }, "Handled"); b.onclick = () => resolve(c, b); return b; })()));
+    const tbl = (list) => h("div", { class: "table-wrap" }, h("table", {},
+      h("thead", {}, h("tr", {}, ["", "Order #", "Event", "Account", "What's wrong", "Email received", ""].map((t) => h("th", { text: t })))),
+      h("tbody", {}, list.map(row))));
+    return h("div", {},
+      h("div", { class: "oc-summary" },
+        h("span", { class: `pill ${wrong.length ? "bad" : "good"}`, text: wrong.length ? `${wrong.length} need attention` : "All clear" }),
+        h("span", { class: "muted small", text: `${ok} order email${ok === 1 ? "" : "s"} matched your sheet${waiting.length ? ` · ${waiting.length} waiting for the sheet to sync` : ""}. Checked by the inbox scan twice a day.` })),
+      wrong.length ? h("div", { class: "mt" }, tbl(wrong)) : h("p", { class: "muted mt", text: all.length ? "Every order confirmation found in your inbox is on your Google orders sheet." : "No order emails checked yet. The next inbox scan will start filling this in." }),
+      waiting.length ? h("div", { class: "mt" }, h("p", { class: "muted small", text: "Just arrived, giving the sheet up to 3 hours to sync:" }), tbl(waiting)) : "");
+  }
+
+  const board = await makeBoard("inventory", ["orders", "sheet", "overview", "tied", "table", "csv"], {
+    orders: { title: "Order check: emails vs your Google orders sheet", hint: "Every ticket order confirmation in your inbox is matched to your Google orders sheet by order #. Anything missing means the back office can't PO it and those tickets won't get listed.", render: ordersPanel },
     sheet: { title: "Google Sheet", collapsed: false, render: sheetPanel },
     overview: { title: "Overview", bare: true, render: overview },
     tied: { title: "Where your money is tied up", hint: "Upcoming shows only. Expected profit uses the ROI you actually got on the same show, or on that artist when the show hasn't sold yet. Team shows what PLT sold of that artist in the last 7 days. It's a signal only and never added to your numbers.", render: tiedUp },

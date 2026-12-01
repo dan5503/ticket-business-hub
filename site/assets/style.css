@@ -734,3 +734,7 @@ table.auto-sort > thead th[data-sort-dir="desc"]::after { content: " ▼"; opaci
 .gl-bar .gl-loss { background: var(--down, #ff4d6d); border-radius: 4px 0 0 4px; }
 .gl-bar .gl-gain { background: var(--up, #22e39a); border-radius: 0 4px 4px 0; }
 .gl-bar .gl-mid { width: 2px; height: 16px; background: var(--line, #334); flex: none; }
+
+/* Inventory: order check */
+.oc-summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+tr.oc-missing td { background: rgba(255, 77, 109, .07); }
