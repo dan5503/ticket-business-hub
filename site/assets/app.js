@@ -7,11 +7,51 @@ import { renderLinks } from "./links.js";
 import { renderSpotify } from "./spotify.js";
 import { renderLearning } from "./learning.js";
 import { renderDeals, renderPresales, renderSignups } from "./deals.js";
+import { renderCodes, loadQuickCodes, netClass } from "./codes.js";
 
 await requireSession();
 startIdleTimer(30);
 
 $("#signout").onclick = async () => { await clearDataCache(); await sb.auth.signOut(); location.replace("index.html"); };
+
+/* ---------- menu: 4 areas, the pages of the current area underneath ---------- */
+const GROUPS = [
+  ["money", "Money", "💰", [["p/month", "Your sales", "p"], ["plt/overview", "PLT sales", "plt"]]],
+  ["buying", "Buying", "🎟", [["presales", "Presales", "presales"], ["signups", "Sign-ups", "signups"], ["deals", "Deals", "deals"], ["inventory", "Inventory", "inventory"], ["codes", "Codes & Cards", "codes"]]],
+  ["research", "Research", "📈", [["learning", "Learning Center", "learning"], ["spotify", "Social & Charts", "spotify"]]],
+];
+const TOOLS = { discord: "Discord sales sync", links: "My Sites" };
+const groupOf = (key) => GROUPS.find(([, , , pages]) => pages.some(([, , k]) => k === key));
+const lastIn = (() => { try { return JSON.parse(localStorage.getItem("hub-last-page") || "{}"); } catch { return {}; } })();
+const dots = {};
+function paintNav(key) {
+  const g = groupOf(key);
+  if (g) { const page = location.hash.slice(1) || g[3][0][0]; lastIn[g[0]] = page; try { localStorage.setItem("hub-last-page", JSON.stringify(lastIn)); } catch {} }
+  const href = (gr) => `#${lastIn[gr[0]] || gr[3][0][0]}`;
+  const btn = (gr, cls) => h("a", { class: `${cls} ${g && g[0] === gr[0] ? "active" : ""}`, href: href(gr), "data-group": gr[0] },
+    cls === "bb" ? h("span", { class: "bb-i", text: gr[2] }) : "", h("span", { text: gr[1] }), (gr[0] === "buying" ? dots.big || dots.orders : dots[gr[0]]) ? h("i", { class: "dot" }) : "");
+  $("#groups").replaceChildren(...GROUPS.map((gr) => btn(gr, "grp")));
+  $("#bottombar").replaceChildren(...GROUPS.map((gr) => btn(gr, "bb")));
+  $("#subnav").replaceChildren(...(g ? g[3].map(([hsh, t, k]) => h("a", { href: `#${hsh}`, class: k === key ? "active" : "", "data-nav": k }, t, k === "inventory" && dots.orders ? h("i", { class: "dot" }) : ""))
+    : TOOLS[key] ? [h("span", { class: "muted small", text: TOOLS[key] })] : []));
+}
+function setDot(name, title) { if (title) dots[name] = title; else delete dots[name]; paintNav(currentKey); }
+let currentKey = "";
+
+/* gear menu */
+const gear = $("#gear"), gearMenu = $("#gear-menu");
+gear.onclick = (e) => { e.stopPropagation(); const open = gearMenu.classList.toggle("hidden") === false; gear.setAttribute("aria-expanded", String(open)); };
+document.addEventListener("click", (e) => { if (!gearMenu.contains(e.target) && e.target !== gear) gearMenu.classList.add("hidden"); });
+gearMenu.addEventListener("click", (e) => { if (e.target.closest("a")) gearMenu.classList.add("hidden"); });
+
+/* card-presale codes in the top bar: tap to copy */
+async function paintQuick() {
+  const list = await loadQuickCodes().catch(() => []);
+  $("#qcodes").replaceChildren(...list.map((q) => h("button", { type: "button", class: `qchip qc-${netClass(q.label)}`, title: `Copy ${q.label} presale code`,
+    onclick: async () => { try { await navigator.clipboard.writeText(q.code); toast(`${q.label} ${q.code} copied ✓`, "ok"); } catch { toast("Couldn't copy", "error"); } } },
+    h("span", { text: q.label }), h("b", { class: "num", text: q.code }))));
+}
+paintQuick(); addEventListener("quickcodes", paintQuick);
 
 /* ---------- clock (New York time) ---------- */
 const clock = $("#clock");
@@ -78,7 +118,7 @@ function paintBig() {
 }
 async function loadBig() {
   const { data } = await sb.from("deal_alerts_pending").select("id,kind,subject,artists,starts_at,score").is("seen_at", null).order("score", { ascending: false }).limit(20);
-  bigs = data || []; paintBig(); paintBell();
+  bigs = data || []; paintBig(); paintBell(); setDot("big", bigs.length ? "New big presale" : null);
 }
 loadBig(); setInterval(loadBig, 10 * 60000);
 
@@ -88,7 +128,7 @@ bigBar.after(orderBar);
 async function loadOrders() {
   const { data } = await sb.from("order_check").select("id,status,event_name,order_number").in("status", ["missing", "mismatch"]).limit(50);
   const n = (data || []).length, miss = (data || []).filter((d) => d.status === "missing").length;
-  orderBar.classList.toggle("hidden", !n);
+  orderBar.classList.toggle("hidden", !n); setDot("orders", n ? "Order not on your sheet" : null);
   if (n) orderBar.replaceChildren(h("b", { text: `⚠ ${miss ? `${miss} order${miss === 1 ? "" : "s"} not on your Google sheet` : `${n} order${n === 1 ? "" : "s"} don't match your sheet`}` }),
     h("span", { text: `${data[0].event_name || ""} ${data[0].order_number || ""}${n > 1 ? ` · +${n - 1} more` : ""}` }), h("span", { class: "spacer" }),
     h("a", { class: "btn small", href: "#inventory" }, "Review"));
@@ -180,7 +220,7 @@ const plt = makePortfolio({ base: "plt", table: "plt_sales_clean", tabs: PLT_TAB
   emptyText: "Open #plt-sales on discord.com in Chrome, click the ALLPWST Discord Data extension and choose “Sync All History”. Company sales will appear here, separate from yours." });
 
 /* ---------- routing ---------- */
-const views = { learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, discord: renderDiscord, links: renderLinks };
+const views = { codes: renderCodes, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, discord: renderDiscord, links: renderLinks };
 let cleanup = null, lastKey = "", seq = 0, page = null;
 // Each page draws into its own box. If you switch pages while a slow one is still loading,
 // the slow one finishes into its old (now detached) box instead of covering the page you picked.
@@ -189,7 +229,7 @@ async function route() {
   const hash = decodeURIComponent(location.hash.slice(1));
   const [top, ...rest] = hash.split("/");
   const key = views[top] ? top : top === "plt" ? "plt" : "p";
-  $$(".nav a").forEach((a) => a.classList.toggle("active", a.dataset.nav === key));
+  currentKey = key; paintNav(key);
   $("#tape").classList.toggle("hidden", key === "plt"); // your personal ticker stays off the company page
   if (typeof cleanup === "function") cleanup();
   cleanup = null;

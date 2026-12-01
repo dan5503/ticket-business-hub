@@ -20,18 +20,8 @@
   <header class="top">
     <div class="top-inner">
       <div class="brand"><img src="assets/logo.svg" alt="">Business Hub<span class="cursor" aria-hidden="true">_</span></div>
-      <nav class="nav" aria-label="Sections">
-        <a href="#p/month" data-nav="p">My Portfolio</a>
-        <a href="#plt/overview" data-nav="plt">PLT Sales</a>
-        <a href="#inventory" data-nav="inventory">Inventory</a>
-        <a href="#presales" data-nav="presales">Presales</a>
-        <a href="#signups" data-nav="signups">Signups</a>
-        <a href="#deals" data-nav="deals">Deals</a>
-        <a href="#learning" data-nav="learning">Learning</a>
-        <a href="#spotify" data-nav="spotify">Social &amp; Charts</a>
-        <a href="#discord" data-nav="discord">Discord</a>
-        <a href="#links" data-nav="links">My Sites</a>
-      </nav>
+      <nav class="nav groups" id="groups" aria-label="Sections"></nav>
+      <div class="qcodes" id="qcodes" aria-label="Card presale codes"></div>
       <span class="spacer"></span>
       <span class="clock" id="clock"></span>
       <span class="live" id="live" title="Live feed: new sales appear instantly"><i></i>LIVE FEED</span>
@@ -39,12 +29,21 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
         <span class="badge hidden" id="bell-count">0</span>
       </button>
-      <button type="button" class="ghost signout" id="signout">Log out</button>
+      <div class="gear-wrap">
+        <button type="button" class="ghost gear" id="gear" aria-label="More" aria-expanded="false">⚙</button>
+        <div class="gear-menu hidden" id="gear-menu" role="menu">
+          <a href="#discord" role="menuitem">Discord sales sync</a>
+          <a href="#links" role="menuitem">My Sites</a>
+          <button type="button" class="ghost" id="signout" role="menuitem">Log out</button>
+        </div>
+      </div>
     </div>
+    <nav class="subnav" id="subnav" aria-label="Pages"></nav>
     <div class="tape" id="tape" aria-label="Recent sales"><div class="tape-track" id="tape-track"></div></div>
   </header>
   <div class="notes hidden" id="notes" role="dialog" aria-label="Notifications"></div>
   <main id="view" aria-live="polite"></main>
+  <nav class="bottombar" id="bottombar" aria-label="Sections"></nav>
   <script src="assets/vendor/supabase.js"></script>
   <script src="config.js"></script>
   <script type="module" src="assets/app.js"></script>
