@@ -9,6 +9,7 @@ import { renderLearning } from "./learning.js";
 import { renderDeals, renderPresales, renderSignups } from "./deals.js";
 import { renderCodes, loadQuickCodes, netClass } from "./codes.js";
 import { renderToday } from "./today.js";
+import { renderSearch } from "./search.js";
 
 await requireSession();
 startIdleTimer(30);
@@ -22,7 +23,7 @@ const GROUPS = [
   ["buying", "Buying", "🎟", [["presales", "Presales", "presales"], ["signups", "Sign-ups", "signups"], ["deals", "Deals", "deals"], ["inventory", "Inventory", "inventory"], ["codes", "Codes & Cards", "codes"]]],
   ["research", "Research", "📈", [["learning", "Learning Center", "learning"], ["spotify", "Social & Charts", "spotify"]]],
 ];
-const TOOLS = { discord: "Discord sales sync", links: "My Sites" };
+const TOOLS = { discord: "Discord sales sync", links: "My Sites", search: "Search" };
 const groupOf = (key) => GROUPS.find(([, , , pages]) => pages.some(([, , k]) => k === key));
 const lastIn = (() => { try { return JSON.parse(localStorage.getItem("hub-last-page") || "{}"); } catch { return {}; } })();
 const dots = {};
@@ -39,6 +40,11 @@ function paintNav(key) {
 }
 function setDot(name, title) { if (title) dots[name] = title; else delete dots[name]; paintNav(currentKey); }
 let currentKey = "";
+
+/* search: button in the top bar, or press / anywhere */
+addEventListener("keydown", (e) => {
+  if (e.key === "/" && !e.target.closest?.("input,textarea,select,[contenteditable]")) { e.preventDefault(); location.hash = "#search"; }
+});
 
 /* gear menu */
 const gear = $("#gear"), gearMenu = $("#gear-menu");
@@ -222,7 +228,7 @@ const plt = makePortfolio({ base: "plt", table: "plt_sales_clean", tabs: PLT_TAB
   emptyText: "Open #plt-sales on discord.com in Chrome, click the ALLPWST Discord Data extension and choose “Sync All History”. Company sales will appear here, separate from yours." });
 
 /* ---------- routing ---------- */
-const views = { today: renderToday, codes: renderCodes, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, discord: renderDiscord, links: renderLinks };
+const views = { search: renderSearch, today: renderToday, codes: renderCodes, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, discord: renderDiscord, links: renderLinks };
 let cleanup = null, lastKey = "", seq = 0, page = null;
 // Each page draws into its own box. If you switch pages while a slow one is still loading,
 // the slow one finishes into its old (now detached) box instead of covering the page you picked.
@@ -244,7 +250,7 @@ async function route() {
   lastKey = key;
   const root = page;
   try {
-    const c = key === "p" ? await mine.renderPortfolio(root, rest) : key === "plt" ? await plt.renderPortfolio(root, rest) : await views[key](root);
+    const c = key === "p" ? await mine.renderPortfolio(root, rest) : key === "plt" ? await plt.renderPortfolio(root, rest) : await views[key](root, rest);
     if (my === seq) cleanup = c; else if (typeof c === "function") c();
   } catch (err) {
     console.error(err);
