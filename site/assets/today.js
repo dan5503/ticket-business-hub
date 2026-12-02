@@ -40,7 +40,7 @@ export async function renderToday(root) {
     sb.from("deal_emails").select("id,kind,subject,artists,starts_at,ends_at,link,discount,event_name,pinned")
       .eq("done", false).or(`and(kind.in.(presale,onsale,signup),starts_at.gte.${new Date(now - 6 * 3600000).toISOString()},starts_at.lte.${new Date(now + 48 * 3600000).toISOString()}),and(kind.eq.deal,ends_at.gte.${new Date(now).toISOString()},ends_at.lte.${new Date(now + 48 * 3600000).toISOString()})`)
       .limit(80).then((r) => r.data || []),
-    fetchAll("sales", "artist,venue,profit,total_cost,quantity,sold_at,sold_date,created_at", "created_at").catch(() => []),
+    fetchAll("sales", "artist,venue,event_date,profit,total_cost,quantity,sold_at,sold_date,created_at", "created_at").catch(() => []),
     sb.from("inventory_outlook").select("artist,venue,event_date,remaining_qty,remaining_cost").gte("event_date", today).lte("event_date", in7).gt("remaining_qty", 0).order("event_date").limit(200).then((r) => r.data || []),
     loadPrefs().catch(() => ({})),
   ]);
@@ -162,15 +162,17 @@ export async function renderToday(root) {
   const ts = (r) => (r.sold_at ? Date.parse(r.sold_at) : Date.parse((r.sold_date || r.created_at.slice(0, 10)) + "T12:00:00"));
   const feed = sales.slice().sort((a, b) => ts(b) - ts(a)).slice(0, 8);
   const tm = (r) => new Date(ts(r)).toLocaleString("en-US", { month: "short", day: "numeric", hour: r.sold_at ? "numeric" : undefined, minute: r.sold_at ? "2-digit" : undefined, timeZone: NY });
-  // colour by ROI tier, same as the Discord sales notifier
-  blocks.push(card("Latest sales", "#p/sales", h("div", {}, feed.length ? h("ul", { class: "today-list feed" }, feed.map((r) => {
+  // one clean line per sale: tier colour strip + emoji, artist, when; profit and ROI on the right (Discord notifier colours)
+  const showDay = (d) => (d ? new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
+  blocks.push(card("Latest sales", "#p/sales", h("div", {}, feed.length ? h("ul", { class: "feed2" }, feed.map((r) => {
     const p = Number(r.profit || 0), c = Number(r.total_cost || 0), roi = c > 0 ? (p / c) * 100 : null, t = roiTier(roi);
-    return h("li", { class: `feed-row roi-${t.k}` },
-      h("span", {}, h("span", { class: `tier-tag roi-${t.k}`, text: `${t.emoji} ${t.label}` }), h("b", { text: r.artist || "Sale" }), ` · ${fmtInt(r.quantity || 0)} tix`,
-        h("span", { class: `roi-chip roi-${t.k}`, text: `${sm(p)}${roi != null ? ` · ${roi >= 0 ? "+" : ""}${roi.toFixed(1)}%` : ""}` })),
-      h("span", { class: "sub", text: `${tm(r)}${r.venue ? ` · ${r.venue}` : ""}` }));
+    return h("li", { class: `f2 roi-${t.k}`, title: t.label },
+      h("div", { class: "f2-l" },
+        h("div", { class: "f2-a" }, h("span", { class: "f2-e", text: t.emoji }), h("b", { text: r.artist || "Sale" })),
+        h("div", { class: "f2-s", text: [tm(r), `${fmtInt(r.quantity || 0)} tix`, r.event_date ? `show ${showDay(r.event_date)}` : ""].filter(Boolean).join(" · ") })),
+      h("div", { class: "f2-r" }, h("b", { class: "f2-p", text: sm(p) }), h("span", { class: "f2-roi", text: roi != null ? `${roi >= 0 ? "+" : ""}${roi.toFixed(1)}%` : "" })));
   })) : h("p", { class: "muted", text: "No sales yet." }),
-    feed.length ? h("div", { class: "roi-legend" }, ROI_TIERS.map((t) => h("span", { class: `roi-chip roi-${t.k}`, text: `${t.emoji} ${t.range}` }))) : "")));
+    feed.length ? h("p", { class: "f2-key", text: ROI_TIERS.map((t) => `${t.emoji} ${t.range}`).join("   ") }) : "")));
 
   const mask = (v) => h("span", {}, h("span", { class: "m-hide", text: "••••" }), h("span", { class: "m-show", text: v }));
   const eye = h("button", { type: "button", class: "eye small ghost" }, showMoney ? "Hide" : "Show");

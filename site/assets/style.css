@@ -962,3 +962,18 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .today-list.feed li.roi-ehh { border-left-color: #ffdd00; background: transparent; }
 .today-list.feed li.roi-even { border-left-color: #ffa500; background: transparent; }
 .today-list.feed li.roi-loss { border-left-color: #ed2236; background: rgba(237, 34, 54, .07); }
+
+/* Today: Latest sales, clean rows */
+.feed2 { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.f2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 10px 8px 12px; border-radius: 10px; background: rgba(255,255,255,.025); border-left: 3px solid var(--tier, #666); }
+.f2-a { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.f2-a b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f2-e { font-size: 13px; flex: none; }
+.f2-s { font-size: 12px; color: var(--text-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f2-r { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-family: var(--mono, monospace); }
+.f2-p { font-size: 14px; color: var(--tier); }
+.f2-roi { font-size: 12px; color: var(--tier); opacity: .85; }
+.f2-key { margin: 10px 0 0; font-size: 11.5px; color: var(--text-2); white-space: pre-wrap; }
+.f2.roi-massive { --tier: #ff4fae; } .f2.roi-fantastic { --tier: #c26df0; } .f2.roi-profitable { --tier: #3ee83e; }
+.f2.roi-ehh { --tier: #ffdd33; } .f2.roi-even { --tier: #ffa733; } .f2.roi-loss { --tier: #ff4d5e; } .f2.roi-na { --tier: #888; }
+.f2.roi-massive, .f2.roi-loss { background: color-mix(in srgb, var(--tier) 7%, transparent); }
