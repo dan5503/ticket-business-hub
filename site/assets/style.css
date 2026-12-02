@@ -858,3 +858,25 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .dl-verdict .pill { font-size: 11px; }
 .today-list li.feed-loss { background: rgba(255, 61, 110, .07); border-radius: 8px; }
 .today-list li .pill { margin-left: 6px; }
+
+/* ===== Today v2: tidy, even boxes ===== */
+.today-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 16px; align-items: stretch; grid-auto-flow: dense; }
+.today-card { display: flex; flex-direction: column; padding: 14px 16px 12px; border-left: 3px solid var(--tc, #5b9dff); min-height: 0; }
+.today-card.today-alert { grid-column: 1 / -1; }
+.today-card .card-head { align-items: center; gap: 8px; margin-bottom: 8px; }
+.today-card .card-title { font-size: 16px; }
+.tc-meta { font-size: 12px; color: var(--text-2); background: rgba(255,255,255,.05); border: 1px solid var(--line); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.tc-open { font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); color: var(--text-2); white-space: nowrap; }
+.tc-open:hover { color: #fff; border-color: rgba(255,255,255,.3); text-decoration: none; }
+.tc-body { flex: 1; min-height: 0; max-height: 360px; overflow-y: auto; scrollbar-width: thin; margin-right: -6px; padding-right: 6px; }
+.today-list li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; justify-content: stretch; padding: 9px 2px; border-bottom: 1px solid rgba(255,255,255,.06); }
+.today-list li > a, .today-list li > span:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; line-height: 1.35; }
+.today-list li .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; }
+.today-list li .pill { margin-left: 0; font-size: 11px; padding: 1px 7px; }
+.dl-verdict { margin-left: 0; }
+.today-stats { gap: 10px; }
+.today-stat b { font-size: 19px; }
+.acc-red { --tc: #ff3d6e; } .acc-pink { --tc: #ff4fa3; } .acc-gold { --tc: #ffb020; } .acc-cyan { --tc: #22d3ee; }
+.acc-green { --tc: #22e39a; } .acc-orange { --tc: #ff8a3d; } .acc-violet { --tc: #a78bfa; } .acc-blue { --tc: #5b9dff; }
+.today-card .card-title::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--tc); margin-right: 8px; vertical-align: 2px; box-shadow: 0 0 8px var(--tc); }
+@media (max-width: 560px) { .tc-meta { display: none; } .today-card { padding: 12px; } }

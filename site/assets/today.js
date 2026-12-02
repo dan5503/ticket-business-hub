@@ -1,6 +1,6 @@
 // Today: one screen of what needs you now. Every card links to its full page.
 import { sb, h, fetchAll, fmtMoney, fmtInt, fmtDate, todayISO } from "./common.js";
-import { loadPrefs } from "./layout.js";
+import { loadPrefs, arrange } from "./layout.js";
 import { buyScore } from "./learning.js";
 
 const NY = "America/New_York";
@@ -48,8 +48,16 @@ export async function renderToday(root) {
   const need = Math.max(0, goal - tmon.p);
 
   // ---------- cards ----------
-  const card = (title, href, body, cls = "") => h("section", { class: `card today-card ${cls}` },
-    h("div", { class: "card-head" }, h("h2", { class: "card-title", text: title }), h("span", { class: "spacer" }), href ? h("a", { class: "small", href, text: "Open ›" }) : ""), body);
+  // title "Bought today · 12 tix · $1,200" → title "Bought today" + grey details; the plain title is the card's key for moving it
+  const ACCENT = { "needs you now": "red", deadlines: "pink", money: "gold", "bought today": "cyan", "latest sales": "green", "shows this week": "orange", "worth a look": "violet" };
+  const card = (title, href, body, cls = "", extra = null) => {
+    const [main, ...meta] = title.replace(/^⚠\s*/, "").split(" · ");
+    const key = main.toLowerCase().trim();
+    return h("section", { class: `card today-card acc-${ACCENT[key] || "blue"} ${cls}`, "data-move-key": key },
+      h("div", { class: "card-head" }, h("h2", { class: "card-title", text: main }), meta.length ? h("span", { class: "tc-meta", text: meta.join(" · ") }) : "",
+        h("span", { class: "spacer" }), extra, href ? h("a", { class: "tc-open", href, text: "Open ›" }) : ""),
+      h("div", { class: "tc-body" }, body));
+  };
   const blocks = [];
 
   if (orders.length) {
@@ -118,13 +126,11 @@ export async function renderToday(root) {
   const eye = h("button", { type: "button", class: "eye small ghost", onclick: () => { showMoney = !showMoney; renderToday(root); } }, showMoney ? "Hide" : "Show");
   const stat = (label, v, sub, c = "") => h("div", { class: "today-stat" }, h("span", { class: "lbl", text: label }), h("b", { class: showMoney ? c : "", text: v }), sub ? h("span", { class: "sub", text: sub }) : "");
   const pct = Math.min(100, Math.max(0, (tmon.p / goal) * 100));
-  blocks.push(h("section", { class: "card today-card" },
-    h("div", { class: "card-head" }, h("h2", { class: "card-title", text: "Money" }), h("span", { class: "spacer" }), eye, h("a", { class: "small", href: "#p/month", text: "Open ›" })),
-    h("div", { class: "today-stats" },
+  blocks.push(card("Money", "#p/month", h("div", {}, h("div", { class: "today-stats" },
       stat("Sold today", mask(sm(tday.p)), `${fmtInt(tday.n)} sale${tday.n === 1 ? "" : "s"} · ${fmtInt(tday.t)} tix`, tday.p >= 0 ? "up" : "down"),
       stat("This month (TAG)", mask(sm(tmon.p)), `${fmtInt(tmon.n)} sales`, tmon.p >= 0 ? "up" : "down"),
       stat(`To ${fmtMoney(goal, true)} goal`, mask(fmtMoney(need, true)), need > 0 ? `${mask(fmtMoney(need / daysLeft, true))}/day for ${daysLeft} day${daysLeft === 1 ? "" : "s"}` : "Goal reached 🎉")),
-    h("div", { class: "goal-bar today-goal" }, h("i", { style: { width: showMoney ? `${pct}%` : "0%" } }))));
+    h("div", { class: "goal-bar today-goal" }, h("i", { style: { width: showMoney ? `${pct}%` : "0%" } }))), "", eye));
 
   const byShow = new Map();
   for (const s of shows) { const k = `${s.event_date}|${s.artist}|${s.venue || ""}`; const g = byShow.get(k) || { ...s, remaining_qty: 0, remaining_cost: 0 }; g.remaining_qty += Number(s.remaining_qty || 0); g.remaining_cost += Number(s.remaining_cost || 0); byShow.set(k, g); }
@@ -149,7 +155,9 @@ export async function renderToday(root) {
     h("span", { class: "sub", text: `${big(m.listeners)} monthly listeners` })))) : h("p", { class: "muted", text: "No big Spotify moves for artists you hold today." })));
 
   const hello = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: NY });
+  const grid = h("div", { class: "today-grid" }, blocks);
   root.replaceChildren(
-    h("div", { class: "page-head" }, h("div", {}, h("h1", { text: "Today" }), h("p", { class: "sub", text: `${hello}. What needs you now. Tap any card to open the full page.` }))),
-    h("div", { class: "today-grid" }, blocks));
+    h("div", { class: "page-head" }, h("div", {}, h("h1", { text: "Today" }), h("p", { class: "sub", text: `${hello}. What needs you now. Open › takes you to the full page; use the arrows or drag the ⋮ handle to move boxes.` }))),
+    grid);
+  arrange(grid, "today");
 }
