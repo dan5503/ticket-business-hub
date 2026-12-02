@@ -193,10 +193,24 @@ const cmp = (order) => (a, b) => {
 
 export async function fetchAll(table, columns, order = "created_at") {
   if (!INCREMENTAL.has(table)) {
-    // small tables/views: one request usually; page in parallel when big
+    // One request gets the first 1000 rows AND the total, so views are only computed once for small results;
+    // any further pages are then fetched in parallel.
     try {
-      const total = await countRows(table);
-      return await pagesParallel(table, columns, order, total);
+      const { data, count, error } = await sb.from(table).select(columns, { count: "exact" }).order(order, { ascending: true }).order("id").range(0, 999);
+      if (error) throw error;
+      if (data.length < 1000 || (count != null && count <= 1000)) return data;
+      const pages = Math.ceil((count || 0) / 1000), out = [data];
+      let next = 1;
+      async function worker() {
+        while (next < pages) {
+          const i = next++;
+          const r = await sb.from(table).select(columns).order(order, { ascending: true }).order("id").range(i * 1000, i * 1000 + 999);
+          if (r.error) throw r.error;
+          out[i] = r.data;
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(6, pages - 1) }, worker));
+      return out.flat();
     } catch { return pagesSequential(table, columns, order); }
   }
   const cols = [...new Set([...columns.split(","), "id", "updated_at"])].join(",");
