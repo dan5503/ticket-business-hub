@@ -29,6 +29,8 @@ export async function renderToday(root) {
     sb.from("inventory_outlook").select("artist,venue,event_date,remaining_qty,remaining_cost").gte("event_date", today).lte("event_date", in7).gt("remaining_qty", 0).order("event_date").limit(200).then((r) => r.data || []),
     loadPrefs().catch(() => ({})),
   ]);
+  const todos = await sb.from("reminders").select("id,text,created_at").is("done_at", null).order("created_at").limit(50)
+    .then((r) => (r.error ? null : r.data || []), () => null);
   const ids = upcoming.map((e) => e.id);
   const prio = ids.length ? new Map(((await sb.from("deal_priority").select("id,score,plt_n").in("id", ids)).data || []).map((p) => [p.id, p])) : new Map();
   const scores = new Map([...prio].map(([k, v]) => [k, v.score]));
@@ -49,7 +51,7 @@ export async function renderToday(root) {
 
   // ---------- cards ----------
   // title "Bought today · 12 tix · $1,200" → title "Bought today" + grey details; the plain title is the card's key for moving it
-  const ACCENT = { "needs you now": "red", deadlines: "pink", money: "gold", "bought today": "cyan", "latest sales": "green", "shows this week": "orange", "worth a look": "violet" };
+  const ACCENT = { "to do": "pink", "needs you now": "red", deadlines: "pink", money: "gold", "bought today": "cyan", "latest sales": "green", "shows this week": "orange", "worth a look": "violet" };
   const card = (title, href, body, cls = "", extra = null) => {
     const [main, ...meta] = title.replace(/^⚠\s*/, "").split(" · ");
     const key = main.toLowerCase().trim();
@@ -59,6 +61,41 @@ export async function renderToday(root) {
       h("div", { class: "tc-body" }, body));
   };
   const blocks = [];
+
+  // ---------- to do: your own reminders; tick one and it's gone ----------
+  if (todos) {
+    const list = h("ul", { class: "today-list todo-list" });
+    const meta = h("span", { class: "tc-meta" });
+    const count = () => { const n = list.children.length; meta.textContent = n ? String(n) : ""; empty.hidden = n > 0; };
+    const empty = h("p", { class: "muted", text: "Nothing to do. Add a reminder below." });
+    const row = (t) => {
+      const li = h("li", { class: "todo-item" });
+      const box = h("input", { type: "checkbox", "aria-label": `Done: ${t.text}`, onchange: async () => {
+        box.disabled = true; li.classList.add("todo-done");
+        const { error } = await sb.from("reminders").update({ done_at: new Date().toISOString() }).eq("id", t.id);
+        if (error) { box.checked = false; box.disabled = false; li.classList.remove("todo-done"); alert("Couldn't save that. Try again."); return; }
+        setTimeout(() => { li.remove(); count(); }, 450);
+      } });
+      li.append(h("label", { class: "todo-label" }, box, h("span", { text: t.text })),
+        h("span", { class: "sub", text: `added ${new Date(t.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: NY })}` }));
+      return li;
+    };
+    todos.forEach((t) => list.append(row(t)));
+    const input = h("input", { type: "text", placeholder: "Add a reminder…", maxlength: "200" });
+    const form = h("form", { class: "todo-add", onsubmit: async (ev) => {
+      ev.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      input.disabled = true;
+      const { data, error } = await sb.from("reminders").insert({ text }).select("id,text,created_at").single();
+      input.disabled = false;
+      if (error) { alert("Couldn't add that. Try again."); return; }
+      input.value = ""; list.append(row(data)); count(); input.focus();
+    } }, input, h("button", { type: "submit", class: "small", text: "Add" }));
+    const sec = card("To do", null, h("div", {}, list, empty, form), "today-todo", meta);
+    count();
+    blocks.push(sec);
+  }
 
   if (orders.length) {
     const item = (o) => h("li", {},

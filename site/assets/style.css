@@ -880,3 +880,14 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .acc-green { --tc: #22e39a; } .acc-orange { --tc: #ff8a3d; } .acc-violet { --tc: #a78bfa; } .acc-blue { --tc: #5b9dff; }
 .today-card .card-title::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--tc); margin-right: 8px; vertical-align: 2px; box-shadow: 0 0 8px var(--tc); }
 @media (max-width: 560px) { .tc-meta { display: none; } .today-card { padding: 12px; } }
+
+/* Today: to-do reminders */
+.today-card.today-todo { grid-column: 1 / -1; }
+.todo-list li { align-items: center; transition: opacity .4s ease; }
+.todo-label { display: flex; align-items: center; gap: 10px; cursor: pointer; flex: 1; min-width: 0; }
+.todo-label input { width: 20px; height: 20px; flex: none; accent-color: #3ddc97; cursor: pointer; }
+.todo-label span { font-weight: 600; }
+.todo-item.todo-done { opacity: .35; }
+.todo-item.todo-done .todo-label span { text-decoration: line-through; }
+.todo-add { display: flex; gap: 8px; margin-top: 10px; }
+.todo-add input { flex: 1; min-width: 0; }
