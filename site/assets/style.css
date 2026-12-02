@@ -891,3 +891,15 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .todo-item.todo-done .todo-label span { text-decoration: line-through; }
 .todo-add { display: flex; gap: 8px; margin-top: 10px; }
 .todo-add input { flex: 1; min-width: 0; }
+
+/* phone: sections as a row of tabs at the top (always visible), no card-code chips */
+@media (max-width: 760px) {
+  .top-inner .qcodes { display: none !important; }
+  .bottombar { display: none !important; }
+  main { padding-bottom: 24px; }
+  .top-inner { flex-wrap: wrap; row-gap: 8px; }
+  .nav.groups { display: grid !important; grid-template-columns: repeat(4, 1fr); gap: 4px; order: 10; width: 100%; margin: 0; }
+  .nav.groups .grp { display: flex; justify-content: center; align-items: center; padding: 8px 4px; font-size: 14px; border-radius: 10px; background: rgba(255,255,255,.03); border: 1px solid var(--line); }
+  .nav.groups .grp.active { background: var(--accent-soft, rgba(91,157,255,.18)); border-color: rgba(91,157,255,.5); }
+  .nav.groups .grp .dot { margin-left: 4px; }
+}
