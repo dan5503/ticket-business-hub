@@ -1,5 +1,5 @@
 // Portfolio: trading-terminal style sales analytics.
-import { sb, h, fetchAll, fmtMoney, fmtInt, fmtPct, fmtDate, monthLabel, todayISO } from "./common.js";
+import { sb, h, fetchAll, fmtMoney, fmtInt, fmtPct, fmtDate, monthLabel, todayISO, roiTier } from "./common.js";
 import { barChart, lineChart, legend } from "./charts.js";
 import { exportCsv } from "./dashboard.js";
 import { loadPrefs, savePrefs, arrange } from "./layout.js";
@@ -450,7 +450,7 @@ const TABVIEWS = {
       ["quantity", "Tickets", "", (r) => h("div", {}, h("span", { class: "num", text: `${r.quantity}×` }), h("span", { class: "sub", text: [r.section && `Sec ${r.section}`, r.row_name && `Row ${r.row_name}`].filter(Boolean).join(" · ") }))],
       ["total_sale", "Total", "r", (r) => money(r.total_sale)],
       ["profit", "Profit", "r", (r) => h("span", { class: `chip-money ${cls(r.profit)}`, text: sm(r.profit) })],
-      ["roi", "ROI", "r", (r) => h("span", { class: `roi-chip ${r.roi == null ? "roi-na" : r.roi < 0 ? "roi-loss" : r.roi < 20 ? "roi-thin" : r.roi < 50 ? "roi-good" : "roi-great"}`, text: sp(r.roi) })],
+      ["roi", "ROI", "r", (r) => { const t = roiTier(r.roi); return h("span", { class: `roi-chip roi-${t.k}`, title: t.label, text: `${t.emoji} ${sp(r.roi)}` }); }],
       ["cost_per", "Cost per", "r", (r) => money(r.cost_per)],
       ["sold_per", "Sold per", "r", (r) => money(r.sold_per)],
       ["marketplace", "Sold on", "", (r) => r.marketplace || "—"],

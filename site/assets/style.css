@@ -921,3 +921,24 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .today-list.feed li.roi-loss { border-left-color: #ff3d6e; background: rgba(255, 61, 110, .07); }
 .roi-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .roi-legend .roi-chip { font-size: 11px; padding: 1px 7px; }
+
+/* Discord sale tiers */
+.roi-chip.roi-massive { background: rgba(0, 230, 160, .25); color: #3dffc0; box-shadow: inset 0 0 0 1px rgba(0, 230, 160, .7), 0 0 10px rgba(0, 230, 160, .35); }
+.roi-chip.roi-fantastic { background: rgba(56, 189, 248, .2); color: #7dd3fc; box-shadow: inset 0 0 0 1px rgba(56, 189, 248, .6); }
+.roi-chip.roi-profitable { background: rgba(34, 197, 94, .16); color: #86efac; box-shadow: inset 0 0 0 1px rgba(34, 197, 94, .45); }
+.roi-chip.roi-ehh { background: rgba(163, 230, 53, .12); color: #d9f99d; box-shadow: inset 0 0 0 1px rgba(163, 230, 53, .35); }
+.roi-chip.roi-even { background: rgba(250, 204, 21, .15); color: #fde047; box-shadow: inset 0 0 0 1px rgba(250, 204, 21, .45); }
+.roi-chip.roi-loss { background: rgba(255, 61, 110, .18); color: #ff7a9a; box-shadow: inset 0 0 0 1px rgba(255, 61, 110, .5); }
+.tier-tag { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; padding: 1px 7px; border-radius: 6px; }
+.tier-tag.roi-massive { color: #3dffc0; background: rgba(0, 230, 160, .14); }
+.tier-tag.roi-fantastic { color: #7dd3fc; background: rgba(56, 189, 248, .12); }
+.tier-tag.roi-profitable { color: #86efac; background: rgba(34, 197, 94, .1); }
+.tier-tag.roi-ehh { color: #d9f99d; background: rgba(163, 230, 53, .08); }
+.tier-tag.roi-even { color: #fde047; background: rgba(250, 204, 21, .1); }
+.tier-tag.roi-loss { color: #ff7a9a; background: rgba(255, 61, 110, .12); }
+.today-list.feed li.roi-massive { border-left-color: #00e6a0; background: rgba(0, 230, 160, .07); }
+.today-list.feed li.roi-fantastic { border-left-color: #38bdf8; background: rgba(56, 189, 248, .05); }
+.today-list.feed li.roi-profitable { border-left-color: #22c55e; }
+.today-list.feed li.roi-ehh { border-left-color: #a3e635; }
+.today-list.feed li.roi-even { border-left-color: #facc15; }
+.today-list.feed li.roi-loss { border-left-color: #ff3d6e; background: rgba(255, 61, 110, .07); }

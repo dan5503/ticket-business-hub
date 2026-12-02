@@ -247,6 +247,16 @@ export async function fetchAll(table, columns, order = "created_at") {
   }
 }
 
+// Same sale tiers as the Discord sales notifier (by ROI %)
+const TIERS = [[50, "massive", "🚀", "Massive"], [30, "fantastic", "💎", "Fantastic"], [20, "profitable", "✅", "Profitable"], [10, "ehh", "😐", "Ehh"], [0, "even", "➖", "Break even"]];
+export function roiTier(roi) {
+  if (roi == null || isNaN(roi)) return { k: "na", emoji: "", label: "" };
+  if (roi < 0) return { k: "loss", emoji: "📉", label: "Loss" };
+  const t = TIERS.find(([min]) => roi >= min);
+  return { k: t[1], emoji: t[2], label: t[3] };
+}
+export const ROI_TIERS = [...TIERS.map(([min, k, e, l], i) => ({ k, emoji: e, label: l, range: i === 0 ? `${min}%+` : `${min}–${TIERS[i - 1][0]}%` })), { k: "loss", emoji: "📉", label: "Loss", range: "below 0" }];
+
 export async function copyText(text, label = "Copied") {
   try { await navigator.clipboard.writeText(text); toast(`${label} ✓`, "ok"); }
   catch { toast("Couldn't copy. Your browser blocked it.", "error"); }
