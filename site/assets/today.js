@@ -20,6 +20,21 @@ function until(iso) {
 export async function renderToday(root) {
   const now = Date.now(), today = todayISO();
   const in7 = new Date(now + 7 * 86400000).toISOString().slice(0, 10);
+  const todayNY = nyDay.format(new Date());
+  // everything that doesn't depend on something else starts at the same time
+  const todosP = sb.from("reminders").select("id,text,created_at").is("done_at", null).order("created_at").limit(50).then((r) => (r.error ? null : r.data || []), () => null);
+  const boughtP = Promise.all([
+    sb.from("purchases").select("artist,venue,event_date,quantity,total_cost,order_number,account,site:raw->>Site").eq("purchase_date", todayNY).limit(500).then((r) => r.data || []),
+    sb.from("order_check").select("status,received_at").gte("received_at", new Date(`${todayNY}T00:00:00-05:00`).toISOString()).limit(500).then((r) => r.data || []),
+  ]);
+  const moversP = sb.from("inventory_outlook").select("artist,discord_artist").gte("event_date", today).gt("remaining_qty", 0).limit(1000).then(async (r) => {
+    const held = [...new Set((r.data || []).flatMap((x) => [x.discord_artist, x.artist]).filter(Boolean))];
+    if (!held.length) return [];
+    const short = [...new Set(held.map((n) => n.split(/\s*[:(|]\s*|\s+[-–—]\s+/)[0].trim()).filter((n) => n.length > 1))].slice(0, 300);
+    const { data } = await sb.from("spotify_artists").select("name,listeners,daily_change").in("name", short).not("daily_change", "is", null);
+    return (data || []).map((m) => ({ ...m, pct_1d: m.listeners - m.daily_change ? (100 * m.daily_change) / (m.listeners - m.daily_change) : 0 }))
+      .sort((a, b) => Math.abs(b.pct_1d || 0) - Math.abs(a.pct_1d || 0)).slice(0, 4);
+  }).catch(() => []);
   const [orders, upcoming, sales, shows, prefs] = await Promise.all([
     sb.from("order_check").select("id,status,event_name,order_number,account,site,received_at,problems").in("status", ["missing", "mismatch"]).limit(20).then((r) => r.data || []),
     sb.from("deal_emails").select("id,kind,subject,artists,starts_at,ends_at,link,discount,event_name,pinned")
@@ -29,16 +44,11 @@ export async function renderToday(root) {
     sb.from("inventory_outlook").select("artist,venue,event_date,remaining_qty,remaining_cost").gte("event_date", today).lte("event_date", in7).gt("remaining_qty", 0).order("event_date").limit(200).then((r) => r.data || []),
     loadPrefs().catch(() => ({})),
   ]);
-  const todos = await sb.from("reminders").select("id,text,created_at").is("done_at", null).order("created_at").limit(50)
-    .then((r) => (r.error ? null : r.data || []), () => null);
+  const todos = await todosP;
   const ids = upcoming.map((e) => e.id);
   const prio = ids.length ? new Map(((await sb.from("deal_priority").select("id,score,plt_n").in("id", ids)).data || []).map((p) => [p.id, p])) : new Map();
   const scores = new Map([...prio].map(([k, v]) => [k, v.score]));
-  const todayNY = nyDay.format(new Date());
-  const [bought, orderMail] = await Promise.all([
-    sb.from("purchases").select("artist,venue,event_date,quantity,total_cost,order_number,account,site:raw->>Site").eq("purchase_date", todayNY).limit(500).then((r) => r.data || []),
-    sb.from("order_check").select("status,received_at").gte("received_at", new Date(`${todayNY}T00:00:00-05:00`).toISOString()).limit(500).then((r) => r.data || []),
-  ]);
+  const [bought, orderMail] = await boughtP;
 
   // ---------- money ----------
   const dayOf = (r) => (r.sold_at ? nyDay.format(new Date(r.sold_at)) : r.sold_date || nyDay.format(new Date(r.created_at)));
@@ -159,15 +169,16 @@ export async function renderToday(root) {
       h("span", { class: "sub", text: `${tm(r)}${r.venue ? ` · ${r.venue}` : ""}` }));
   })) : h("p", { class: "muted", text: "No sales yet." })));
 
-  const mask = (v) => (showMoney ? v : "••••");
-  const eye = h("button", { type: "button", class: "eye small ghost", onclick: () => { showMoney = !showMoney; renderToday(root); } }, showMoney ? "Hide" : "Show");
-  const stat = (label, v, sub, c = "") => h("div", { class: "today-stat" }, h("span", { class: "lbl", text: label }), h("b", { class: showMoney ? c : "", text: v }), sub ? h("span", { class: "sub", text: sub }) : "");
+  const mask = (v) => h("span", {}, h("span", { class: "m-hide", text: "••••" }), h("span", { class: "m-show", text: v }));
+  const eye = h("button", { type: "button", class: "eye small ghost" }, showMoney ? "Hide" : "Show");
+  eye.onclick = () => { showMoney = !showMoney; eye.closest(".today-card")?.classList.toggle("reveal", showMoney); eye.textContent = showMoney ? "Hide" : "Show"; };
+  const stat = (label, v, sub, c = "") => h("div", { class: "today-stat" }, h("span", { class: "lbl", text: label }), h("b", { class: c }, v), sub ? h("span", { class: "sub" }, sub) : "");
   const pct = Math.min(100, Math.max(0, (tmon.p / goal) * 100));
   blocks.push(card("Money", "#p/month", h("div", {}, h("div", { class: "today-stats" },
       stat("Sold today", mask(sm(tday.p)), `${fmtInt(tday.n)} sale${tday.n === 1 ? "" : "s"} · ${fmtInt(tday.t)} tix`, tday.p >= 0 ? "up" : "down"),
       stat("This month (TAG)", mask(sm(tmon.p)), `${fmtInt(tmon.n)} sales`, tmon.p >= 0 ? "up" : "down"),
-      stat(`To ${fmtMoney(goal, true)} goal`, mask(fmtMoney(need, true)), need > 0 ? `${mask(fmtMoney(need / daysLeft, true))}/day for ${daysLeft} day${daysLeft === 1 ? "" : "s"}` : "Goal reached 🎉")),
-    h("div", { class: "goal-bar today-goal" }, h("i", { style: { width: showMoney ? `${pct}%` : "0%" } }))), "", eye));
+      stat(`To ${fmtMoney(goal, true)} goal`, mask(fmtMoney(need, true)), need > 0 ? h("span", {}, mask(fmtMoney(need / daysLeft, true)), `/day for ${daysLeft} day${daysLeft === 1 ? "" : "s"}`) : "Goal reached 🎉")),
+    h("div", { class: "goal-bar today-goal" }, h("i", { class: "m-show-bar", style: { width: `${pct}%` } }))), showMoney ? "money reveal" : "money", eye));
 
   const byShow = new Map();
   for (const s of shows) { const k = `${s.event_date}|${s.artist}|${s.venue || ""}`; const g = byShow.get(k) || { ...s, remaining_qty: 0, remaining_cost: 0 }; g.remaining_qty += Number(s.remaining_qty || 0); g.remaining_cost += Number(s.remaining_cost || 0); byShow.set(k, g); }
@@ -179,13 +190,7 @@ export async function renderToday(root) {
   })) : h("p", { class: "muted", text: "No tickets held for shows in the next 7 days." })));
 
   // ---------- worth a look: Spotify moves for artists you hold ----------
-  const held = [...new Set(((await sb.from("inventory_outlook").select("artist,discord_artist").gte("event_date", today).gt("remaining_qty", 0).limit(1000)).data || []).flatMap((r) => [r.discord_artist, r.artist]).filter(Boolean))];
-  let movers = [];
-  if (held.length) {
-    const short = [...new Set(held.map((n) => n.split(/\s*[:(|]\s*|\s+[-–—]\s+/)[0].trim()).filter((n) => n.length > 1))].slice(0, 300);
-    movers = ((await sb.from("spotify_movers").select("name,listeners,daily_change,pct_1d").in("name", short).not("daily_change", "is", null)).data || [])
-      .sort((a, b) => Math.abs(b.pct_1d || 0) - Math.abs(a.pct_1d || 0)).slice(0, 4);
-  }
+  const movers = await moversP;
   const big = (v) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(v);
   blocks.push(card("Worth a look · artists you hold", "#spotify", movers.length ? h("ul", { class: "today-list" }, movers.map((m) => h("li", {},
     h("span", {}, h("b", { text: m.name }), " ", h("span", { class: m.daily_change >= 0 ? "up" : "down", text: `${m.daily_change >= 0 ? "▲ +" : "▼ "}${big(m.daily_change)} Spotify listeners today (${m.pct_1d >= 0 ? "+" : ""}${Number(m.pct_1d).toFixed(1)}%)` })),

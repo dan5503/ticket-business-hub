@@ -903,3 +903,6 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
   .nav.groups .grp.active { background: var(--accent-soft, rgba(91,157,255,.18)); border-color: rgba(91,157,255,.5); }
   .nav.groups .grp .dot { margin-left: 4px; }
 }
+.today-card.money:not(.reveal) .m-show, .today-card.money.reveal .m-hide { display: none; }
+.today-card.money:not(.reveal) .m-show-bar { width: 0 !important; }
+.today-card.money:not(.reveal) .today-stat b { color: var(--text); }
