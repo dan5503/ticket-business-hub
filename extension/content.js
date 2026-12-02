@@ -134,8 +134,10 @@
     const title = clean((art.querySelector('[class*="embedTitle"]') || {}).innerText);
     const result = strip((art.querySelector('[class*="embedAuthorName"]') || {}).innerText);
     const lines = clean((art.querySelector('[class*="embedDescription"]') || {}).innerText).split('\n').map(strip).filter(Boolean);
-    const dateLine = lines.find(l => /\w+day, \w+ \d+, \d{4}/.test(l)) || '';
-    const venueLine = lines.find(l => l.includes('•') && !/Section/.test(l)) || '';
+    // Discord now shows "Sunday, April 18, 2027 • 6:30 PM" above "Honda Center • Anaheim, CA": skip the date line when looking for the venue
+    const isDate = l => /\w+day, \w+ \d+, \d{4}/.test(l);
+    const dateLine = lines.find(isDate) || '';
+    const venueLine = lines.find(l => l.includes('•') && !/Section/.test(l) && !isDate(l)) || '';
     const seat = (lines.find(l => /Section .* Row .* Qty/.test(l)) || '').match(/Section (.+?) • Row (.+?) • Qty: (\d+)/) || [];
     const vparts = venueLine.split(' • ');
     const venue = clean(vparts[0]), city = clean(vparts.slice(1).join(' • '));
@@ -152,7 +154,7 @@
       discord_message_id: msgId,
       artist: title,
       venue, city, result,
-      event_date: dateLine ? toDate(dateLine.replace(/^\w+day, /, '')) : null,
+      event_date: dateLine ? toDate((dateLine.match(/[A-Za-z]+ \d{1,2}, \d{4}/) || [''])[0]) : null,
       section: seat[1] || null,
       row: seat[2] || null,
       qty: seat[3] ? Number(seat[3]) : null,

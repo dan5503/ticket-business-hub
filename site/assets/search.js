@@ -44,10 +44,11 @@ export async function renderSearch(root, rest = []) {
 
     if (mine.length) {
       const a = agg(mine);
-      const byArtist = [...mine.reduce((m, r) => m.set(r.artist, [...(m.get(r.artist) || []), r]), new Map())].map(([k, rs]) => ({ k, ...agg(rs) })).sort((x, y) => y.n - x.n).slice(0, 6);
+      const byArtist = [...mine.reduce((m, r) => { const k = `${r.artist}|${r.venue || ""}`; return m.set(k, [...(m.get(k) || []), r]); }, new Map())]
+        .map(([k, rs]) => ({ k: rs[0].artist, venue: rs[0].venue, ...agg(rs) })).sort((x, y) => y.n - x.n).slice(0, 10);
       blocks.push(card(`Your sales · ${fmtInt(a.n)}`, null, h("div", {},
         h("p", {}, h("b", { class: a.p >= 0 ? "up" : "down", text: sm(a.p) }), ` profit · ${a.roi == null ? "—" : `${a.roi >= 0 ? "+" : ""}${a.roi.toFixed(1)}%`} ROI · ${fmtInt(a.q)} tix · ${Math.round((a.w / a.n) * 100)}% made money`),
-        h("ul", { class: "today-list" }, byArtist.map((g) => li(h("span", {}, h("b", { text: g.k }), ` · ${g.n} sold`), `${sm(g.p)} · ${g.roi == null ? "—" : `${g.roi.toFixed(0)}%`} ROI`, `#p/artist/${encodeURIComponent(g.k)}`))))));
+        h("ul", { class: "today-list" }, byArtist.map((g) => li(h("span", {}, h("b", { text: g.k }), ` · ${g.venue || "venue unknown"} · ${g.n} sold`), `${sm(g.p)} · ${g.roi == null ? "—" : `${g.roi.toFixed(0)}%`} ROI`, `#p/artist/${encodeURIComponent(g.k)}`))))));
     }
     if (inv.length) {
       const shows = [...inv.reduce((m, r) => { const k = `${r.event_date}|${r.artist}|${r.venue || ""}`; const g = m.get(k) || { ...r, remaining_qty: 0, remaining_cost: 0 }; g.remaining_qty += Number(r.remaining_qty || 0); g.remaining_cost += Number(r.remaining_cost || 0); return m.set(k, g); }, new Map()).values()].filter((s) => s.remaining_qty > 0);

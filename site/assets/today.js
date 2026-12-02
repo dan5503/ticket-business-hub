@@ -40,7 +40,7 @@ export async function renderToday(root) {
     sb.from("deal_emails").select("id,kind,subject,artists,starts_at,ends_at,link,discount,event_name,pinned")
       .eq("done", false).or(`and(kind.in.(presale,onsale,signup),starts_at.gte.${new Date(now - 6 * 3600000).toISOString()},starts_at.lte.${new Date(now + 48 * 3600000).toISOString()}),and(kind.eq.deal,ends_at.gte.${new Date(now).toISOString()},ends_at.lte.${new Date(now + 48 * 3600000).toISOString()})`)
       .limit(80).then((r) => r.data || []),
-    fetchAll("sales", "artist,venue,event_date,profit,total_cost,quantity,sold_at,sold_date,created_at", "created_at").catch(() => []),
+    fetchAll("sales", "artist,venue,city,event_date,profit,total_cost,quantity,sold_at,sold_date,created_at", "created_at").catch(() => []),
     sb.from("inventory_outlook").select("artist,venue,event_date,remaining_qty,remaining_cost").gte("event_date", today).lte("event_date", in7).gt("remaining_qty", 0).order("event_date").limit(200).then((r) => r.data || []),
     loadPrefs().catch(() => ({})),
   ]);
@@ -169,6 +169,7 @@ export async function renderToday(root) {
     return h("li", { class: `f2 roi-${t.k}`, title: t.label },
       h("div", { class: "f2-l" },
         h("div", { class: "f2-a" }, h("span", { class: "f2-e", text: t.emoji }), h("b", { text: r.artist || "Sale" })),
+        h("div", { class: "f2-v", text: [r.venue, r.city].filter(Boolean).join(", ") || "Venue unknown" }),
         h("div", { class: "f2-s", text: [tm(r), `${fmtInt(r.quantity || 0)} tix`, r.event_date ? `show ${showDay(r.event_date)}` : ""].filter(Boolean).join(" · ") })),
       h("div", { class: "f2-r" }, h("b", { class: "f2-p", text: sm(p) }), h("span", { class: "f2-roi", text: roi != null ? `${roi >= 0 ? "+" : ""}${roi.toFixed(1)}%` : "" })));
   })) : h("p", { class: "muted", text: "No sales yet." }),

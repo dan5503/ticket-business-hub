@@ -977,3 +977,4 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .f2.roi-massive { --tier: #ff4fae; } .f2.roi-fantastic { --tier: #c26df0; } .f2.roi-profitable { --tier: #3ee83e; }
 .f2.roi-ehh { --tier: #ffdd33; } .f2.roi-even { --tier: #ffa733; } .f2.roi-loss { --tier: #ff4d5e; } .f2.roi-na { --tier: #888; }
 .f2.roi-massive, .f2.roi-loss { background: color-mix(in srgb, var(--tier) 7%, transparent); }
+.f2-v { font-size: 12.5px; color: var(--text); opacity: .85; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
