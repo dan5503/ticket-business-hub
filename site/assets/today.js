@@ -162,12 +162,17 @@ export async function renderToday(root) {
   const ts = (r) => (r.sold_at ? Date.parse(r.sold_at) : Date.parse((r.sold_date || r.created_at.slice(0, 10)) + "T12:00:00"));
   const feed = sales.slice().sort((a, b) => ts(b) - ts(a)).slice(0, 8);
   const tm = (r) => new Date(ts(r)).toLocaleString("en-US", { month: "short", day: "numeric", hour: r.sold_at ? "numeric" : undefined, minute: r.sold_at ? "2-digit" : undefined, timeZone: NY });
-  blocks.push(card("Latest sales", "#p/sales", feed.length ? h("ul", { class: "today-list" }, feed.map((r) => {
-    const p = Number(r.profit || 0), c = Number(r.total_cost || 0);
-    return h("li", { class: p < 0 ? "feed-loss" : "" },
-      h("span", {}, h("b", { text: r.artist || "Sale" }), ` · ${fmtInt(r.quantity || 0)} tix `, h("span", { class: p >= 0 ? "up" : "down", text: `${sm(p)}${c > 0 ? ` (${p >= 0 ? "+" : ""}${Math.round((p / c) * 100)}%)` : ""}` }), p < 0 ? h("span", { class: "pill bad", text: "Loss" }) : ""),
+  // colour by ROI, same bands as the sales list: 50%+ great, 20–50% good, 0–20% thin, below 0 loss
+  const band = (roi) => (roi == null ? "roi-na" : roi < 0 ? "roi-loss" : roi < 20 ? "roi-thin" : roi < 50 ? "roi-good" : "roi-great");
+  blocks.push(card("Latest sales", "#p/sales", feed.length ? h("ul", { class: "today-list feed" }, feed.map((r) => {
+    const p = Number(r.profit || 0), c = Number(r.total_cost || 0), roi = c > 0 ? (p / c) * 100 : null, b = band(roi);
+    return h("li", { class: `feed-row ${b}` },
+      h("span", {}, h("b", { text: r.artist || "Sale" }), ` · ${fmtInt(r.quantity || 0)} tix`,
+        h("span", { class: `roi-chip ${b}`, text: `${sm(p)}${roi != null ? ` · ${roi >= 0 ? "+" : ""}${Math.round(roi)}%` : ""}` }),
+        p < 0 ? h("span", { class: "pill bad", text: "Loss" }) : ""),
       h("span", { class: "sub", text: `${tm(r)}${r.venue ? ` · ${r.venue}` : ""}` }));
-  })) : h("p", { class: "muted", text: "No sales yet." })));
+  })) : h("p", { class: "muted", text: "No sales yet." }),
+    feed.length ? h("div", { class: "roi-legend" }, [["roi-great", "50%+"], ["roi-good", "20–50%"], ["roi-thin", "0–20%"], ["roi-loss", "Loss"]].map(([k, t]) => h("span", { class: `roi-chip ${k}`, text: t }))) : ""));
 
   const mask = (v) => h("span", {}, h("span", { class: "m-hide", text: "••••" }), h("span", { class: "m-show", text: v }));
   const eye = h("button", { type: "button", class: "eye small ghost" }, showMoney ? "Hide" : "Show");

@@ -906,3 +906,18 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .today-card.money:not(.reveal) .m-show, .today-card.money.reveal .m-hide { display: none; }
 .today-card.money:not(.reveal) .m-show-bar { width: 0 !important; }
 .today-card.money:not(.reveal) .today-stat b { color: var(--text); }
+
+/* ROI colour bands (sales list + Today's latest sales) */
+.roi-chip { display: inline-block; font-family: var(--mono, monospace); font-weight: 700; font-size: 12.5px; padding: 2px 8px; border-radius: 7px; white-space: nowrap; }
+.roi-chip.roi-great { background: rgba(34, 227, 154, .22); color: #3dffb0; box-shadow: inset 0 0 0 1px rgba(34, 227, 154, .55); }
+.roi-chip.roi-good { background: rgba(34, 197, 94, .14); color: #7ee2a0; box-shadow: inset 0 0 0 1px rgba(34, 197, 94, .35); }
+.roi-chip.roi-thin { background: rgba(255, 176, 32, .16); color: #ffcc66; box-shadow: inset 0 0 0 1px rgba(255, 176, 32, .4); }
+.roi-chip.roi-loss { background: rgba(255, 61, 110, .18); color: #ff7a9a; box-shadow: inset 0 0 0 1px rgba(255, 61, 110, .5); }
+.roi-chip.roi-na { color: var(--text-2); }
+.today-list.feed li.feed-row { border-left: 3px solid transparent; padding-left: 10px; border-radius: 6px; }
+.today-list.feed li.roi-great { border-left-color: #22e39a; background: rgba(34, 227, 154, .06); }
+.today-list.feed li.roi-good { border-left-color: #22c55e; }
+.today-list.feed li.roi-thin { border-left-color: #ffb020; }
+.today-list.feed li.roi-loss { border-left-color: #ff3d6e; background: rgba(255, 61, 110, .07); }
+.roi-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.roi-legend .roi-chip { font-size: 11px; padding: 1px 7px; }
