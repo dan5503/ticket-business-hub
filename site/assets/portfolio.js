@@ -353,7 +353,7 @@ function venueBoard(rows) {
 // Four tabs, each holding related views (the old tabs) as a second row of pills.
 const COMBOS = [
   ["month", "This month", ["month", "recent"]],
-  ["sales", "All sales", ["overview", "sales"]],
+  ["sales", "Sales", ["sales", "overview"]],
   ["breakdown", "Breakdown", ["artists", "venues", "accounts"]],
   ["insights", "Insights", ["insights", "buying", "losses"]],
 ];
