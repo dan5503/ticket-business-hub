@@ -1,6 +1,7 @@
 // Today: one screen of what needs you now. Every card links to its full page.
 import { sb, h, fetchAll, fmtMoney, fmtInt, fmtDate, todayISO } from "./common.js";
 import { loadPrefs } from "./layout.js";
+import { buyScore } from "./learning.js";
 
 const NY = "America/New_York";
 const nyDay = new Intl.DateTimeFormat("en-CA", { timeZone: NY, year: "numeric", month: "2-digit", day: "2-digit" });
@@ -24,12 +25,18 @@ export async function renderToday(root) {
     sb.from("deal_emails").select("id,kind,subject,artists,starts_at,ends_at,link,discount,event_name,pinned")
       .eq("done", false).or(`and(kind.in.(presale,onsale,signup),starts_at.gte.${new Date(now - 6 * 3600000).toISOString()},starts_at.lte.${new Date(now + 48 * 3600000).toISOString()}),and(kind.eq.deal,ends_at.gte.${new Date(now).toISOString()},ends_at.lte.${new Date(now + 48 * 3600000).toISOString()})`)
       .limit(80).then((r) => r.data || []),
-    fetchAll("sales", "artist,profit,total_cost,quantity,sold_at,sold_date,created_at", "created_at").catch(() => []),
+    fetchAll("sales", "artist,venue,profit,total_cost,quantity,sold_at,sold_date,created_at", "created_at").catch(() => []),
     sb.from("inventory_outlook").select("artist,venue,event_date,remaining_qty,remaining_cost").gte("event_date", today).lte("event_date", in7).gt("remaining_qty", 0).order("event_date").limit(200).then((r) => r.data || []),
     loadPrefs().catch(() => ({})),
   ]);
   const ids = upcoming.map((e) => e.id);
-  const scores = ids.length ? new Map(((await sb.from("deal_priority").select("id,score").in("id", ids)).data || []).map((p) => [p.id, p.score])) : new Map();
+  const prio = ids.length ? new Map(((await sb.from("deal_priority").select("id,score,plt_n").in("id", ids)).data || []).map((p) => [p.id, p])) : new Map();
+  const scores = new Map([...prio].map(([k, v]) => [k, v.score]));
+  const todayNY = nyDay.format(new Date());
+  const [bought, orderMail] = await Promise.all([
+    sb.from("purchases").select("artist,venue,event_date,quantity,total_cost,order_number,account,site:raw->>Site").eq("purchase_date", todayNY).limit(500).then((r) => r.data || []),
+    sb.from("order_check").select("status,received_at").gte("received_at", new Date(`${todayNY}T00:00:00-05:00`).toISOString()).limit(500).then((r) => r.data || []),
+  ]);
 
   // ---------- money ----------
   const dayOf = (r) => (r.sold_at ? nyDay.format(new Date(r.sold_at)) : r.sold_date || nyDay.format(new Date(r.created_at)));
@@ -52,6 +59,20 @@ export async function renderToday(root) {
     blocks.push(card(`⚠ Needs you now · ${orders.length}`, "#inventory", h("ul", { class: "today-list" }, orders.slice(0, 6).map(item)), "today-alert"));
   }
 
+  // ---------- Go / Careful: your own past results for the artist ----------
+  const lcs = (v) => (v || "").toLowerCase().trim();
+  const histFor = (names) => {
+    const ks = (names || []).map(lcs).filter((k) => k.length >= 3);
+    if (!ks.length) return null;
+    const rows = sales.filter((r) => { const a = lcs(r.artist); return a && ks.some((k) => a === k || a.startsWith(k + ":") || a.startsWith(k + " -") || a.startsWith(k + " (") || a.startsWith(k + " ")); });
+    if (!rows.length) return null;
+    const c = rows.reduce((t, r) => t + Number(r.total_cost || 0), 0), p = rows.reduce((t, r) => t + Number(r.profit || 0), 0), q = rows.reduce((t, r) => t + Number(r.quantity || 0), 0);
+    const st = { n: rows.length, roi: c > 0 ? p / c : null, ppt: q ? p / q : 0, win: rows.filter((r) => Number(r.profit) > 0).length / rows.length, p };
+    st.s = buyScore(st);
+    return st;
+  };
+  const verdict = (st) => !st ? null : st.n < 3 ? { t: "Little history", c: "" } : (st.s >= 60 && (st.roi ?? 0) >= 0.15) ? { t: "Go", c: "good" } : ((st.roi ?? 0) < 0.05 || st.s < 45) ? { t: "Careful", c: "bad" } : { t: "OK", c: "warn" };
+
   const dl = upcoming.map((e) => ({ ...e, score: scores.get(e.id) || 0, at: e.kind === "deal" ? e.ends_at : e.starts_at }))
     .sort((a, b) => (b.score >= 75) - (a.score >= 75) || Date.parse(a.at) - Date.parse(b.at)).slice(0, 8);
   const PAGE = { signup: "#signups", deal: "#deals", presale: "#presales", onsale: "#presales" };
@@ -61,8 +82,37 @@ export async function renderToday(root) {
     return h("li", {}, h("a", { href: PAGE[e.kind] || "#presales" },
       e.score >= 75 ? h("span", { class: "pill bad", text: "🔥 Big" }) : e.score >= 50 ? h("span", { class: "pill warn", text: "Worth a look" }) : "",
       " ", h("b", { text: (e.artists || [])[0] || e.event_name || e.subject }), ` · ${VERB[e.kind] || e.kind}${e.discount ? ` (${e.discount})` : ""} `,
-      h("span", { class: u.c, text: u.t })), h("span", { class: "sub", text: when(e.at) }));
+      h("span", { class: u.c, text: u.t })),
+      h("span", { class: "sub" }, when(e.at), (() => {
+        const st = histFor(e.artists), v = verdict(st), pn = prio.get(e.id)?.plt_n || 0;
+        if (!st) return h("span", { class: "dl-verdict" }, h("span", { class: "pill", text: "No history" }), pn ? ` PLT sold ${fmtInt(pn)}` : "");
+        return h("span", { class: "dl-verdict", title: `Buy score ${st.s}/100 from your past sales of this artist` },
+          h("span", { class: `pill ${v.c}`, text: v.t }), ` you sold ${fmtInt(st.n)} · ${st.roi == null ? "—" : `${st.roi >= 0 ? "+" : ""}${Math.round(st.roi * 100)}%`} ROI · ${sm(st.ppt)}/tix · score ${st.s}`);
+      })()));
   })) : h("p", { class: "muted", text: "Nothing starting or closing in the next 48 hours." })));
+
+  // ---------- bought today ----------
+  const byArtist = [...bought.reduce((m, b) => { const k = b.artist || "Unknown"; const g = m.get(k) || { artist: k, orders: 0, tix: 0, spent: 0, sites: new Set(), dates: new Set() };
+    g.orders++; g.tix += Number(b.quantity || 0); g.spent += Number(b.total_cost || 0); if (b.site) g.sites.add(b.site); if (b.event_date) g.dates.add(b.event_date); return m.set(k, g); }, new Map()).values()].sort((a, b) => b.spent - a.spent);
+  const spent = byArtist.reduce((t, g) => t + g.spent, 0), tixB = byArtist.reduce((t, g) => t + g.tix, 0);
+  const ok = orderMail.filter((o) => o.status === "ok" || o.status === "resolved").length, waitingN = orderMail.filter((o) => o.status === "waiting").length, badN = orderMail.filter((o) => o.status === "missing" || o.status === "mismatch").length;
+  blocks.push(card(`Bought today · ${fmtInt(tixB)} tix · ${fmtMoney(spent, true)}`, "#inventory", h("div", {},
+    byArtist.length ? h("ul", { class: "today-list" }, byArtist.slice(0, 8).map((g) => h("li", {},
+      h("span", {}, h("b", { text: g.artist }), ` · ${fmtInt(g.tix)} tix in ${g.orders} order${g.orders === 1 ? "" : "s"}`),
+      h("span", { class: "sub", text: `${fmtMoney(g.spent, true)}${g.sites.size ? ` · ${[...g.sites].join(", ")}` : ""}${g.dates.size ? ` · show ${[...g.dates].sort().slice(0, 2).map(fmtDate).join(", ")}` : ""}` })))) :
+      h("p", { class: "muted", text: "Nothing on your orders sheet bought today yet." }),
+    h("p", { class: `small mt ${badN ? "neg" : "muted"}`, text: orderMail.length ? `Order emails today: ${ok} matched your sheet${waitingN ? `, ${waitingN} waiting for the sheet to sync` : ""}${badN ? `, ${badN} need attention` : ""}. (Checked by the inbox scan.)` : "Order emails are checked against your sheet by the inbox scan twice a day." }))));
+
+  // ---------- today's sales feed ----------
+  const ts = (r) => (r.sold_at ? Date.parse(r.sold_at) : Date.parse((r.sold_date || r.created_at.slice(0, 10)) + "T12:00:00"));
+  const feed = sales.slice().sort((a, b) => ts(b) - ts(a)).slice(0, 8);
+  const tm = (r) => new Date(ts(r)).toLocaleString("en-US", { month: "short", day: "numeric", hour: r.sold_at ? "numeric" : undefined, minute: r.sold_at ? "2-digit" : undefined, timeZone: NY });
+  blocks.push(card("Latest sales", "#p/sales", feed.length ? h("ul", { class: "today-list" }, feed.map((r) => {
+    const p = Number(r.profit || 0), c = Number(r.total_cost || 0);
+    return h("li", { class: p < 0 ? "feed-loss" : "" },
+      h("span", {}, h("b", { text: r.artist || "Sale" }), ` · ${fmtInt(r.quantity || 0)} tix `, h("span", { class: p >= 0 ? "up" : "down", text: `${sm(p)}${c > 0 ? ` (${p >= 0 ? "+" : ""}${Math.round((p / c) * 100)}%)` : ""}` }), p < 0 ? h("span", { class: "pill bad", text: "Loss" }) : ""),
+      h("span", { class: "sub", text: `${tm(r)}${r.venue ? ` · ${r.venue}` : ""}` }));
+  })) : h("p", { class: "muted", text: "No sales yet." })));
 
   const mask = (v) => (showMoney ? v : "••••");
   const eye = h("button", { type: "button", class: "eye small ghost", onclick: () => { showMoney = !showMoney; renderToday(root); } }, showMoney ? "Hide" : "Show");
