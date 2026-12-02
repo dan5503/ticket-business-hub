@@ -942,3 +942,23 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .today-list.feed li.roi-ehh { border-left-color: #a3e635; }
 .today-list.feed li.roi-even { border-left-color: #facc15; }
 .today-list.feed li.roi-loss { border-left-color: #ff3d6e; background: rgba(255, 61, 110, .07); }
+
+/* Discord sale tiers: exact Discord bar colours (massive pink, fantastic purple, profitable green, ehh yellow, break even orange, loss red) */
+.roi-chip.roi-massive { background: rgba(255, 20, 147, .2); color: #ff5fb4; box-shadow: inset 0 0 0 1px rgba(255, 20, 147, .65), 0 0 10px rgba(255, 20, 147, .3); }
+.roi-chip.roi-fantastic { background: rgba(156, 39, 176, .25); color: #d07cf0; box-shadow: inset 0 0 0 1px rgba(170, 60, 220, .7); }
+.roi-chip.roi-profitable { background: rgba(0, 230, 0, .14); color: #5cff5c; box-shadow: inset 0 0 0 1px rgba(0, 230, 0, .55); }
+.roi-chip.roi-ehh { background: rgba(255, 221, 0, .14); color: #ffe14d; box-shadow: inset 0 0 0 1px rgba(255, 221, 0, .55); }
+.roi-chip.roi-even { background: rgba(255, 165, 0, .15); color: #ffb84d; box-shadow: inset 0 0 0 1px rgba(255, 165, 0, .55); }
+.roi-chip.roi-loss { background: rgba(237, 34, 54, .18); color: #ff6670; box-shadow: inset 0 0 0 1px rgba(237, 34, 54, .6); }
+.tier-tag.roi-massive { color: #ff5fb4; background: rgba(255, 20, 147, .14); }
+.tier-tag.roi-fantastic { color: #d07cf0; background: rgba(156, 39, 176, .18); }
+.tier-tag.roi-profitable { color: #5cff5c; background: rgba(0, 230, 0, .1); }
+.tier-tag.roi-ehh { color: #ffe14d; background: rgba(255, 221, 0, .1); }
+.tier-tag.roi-even { color: #ffb84d; background: rgba(255, 165, 0, .1); }
+.tier-tag.roi-loss { color: #ff6670; background: rgba(237, 34, 54, .12); }
+.today-list.feed li.roi-massive { border-left-color: #ff1493; background: rgba(255, 20, 147, .06); }
+.today-list.feed li.roi-fantastic { border-left-color: #9c27b0; background: rgba(156, 39, 176, .07); }
+.today-list.feed li.roi-profitable { border-left-color: #00e600; background: transparent; }
+.today-list.feed li.roi-ehh { border-left-color: #ffdd00; background: transparent; }
+.today-list.feed li.roi-even { border-left-color: #ffa500; background: transparent; }
+.today-list.feed li.roi-loss { border-left-color: #ed2236; background: rgba(237, 34, 54, .07); }
