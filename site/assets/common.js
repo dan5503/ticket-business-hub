@@ -191,7 +191,21 @@ const cmp = (order) => (a, b) => {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 };
 
+// Short memory so pages opened one after another don't download the same thing twice.
+const memo = new Map();
+const MEMO_MS = 60 * 1000;
+export function forgetRecent() { memo.clear(); mem.forEach((c) => (c.checked = 0)); }
+
 export async function fetchAll(table, columns, order = "created_at") {
+  const mk = `${table}|${columns}|${order}`, hit = memo.get(mk);
+  if (hit && Date.now() - hit.at < MEMO_MS) return hit.p.then((r) => r.slice()); // a copy, so one page sorting it can't affect another
+  const p = fetchAllNow(table, columns, order);
+  memo.set(mk, { p, at: Date.now() });
+  p.catch(() => memo.delete(mk));
+  return p.then((r) => r.slice());
+}
+
+async function fetchAllNow(table, columns, order) {
   if (!INCREMENTAL.has(table)) {
     // One request gets the first 1000 rows AND the total, so views are only computed once for small results;
     // any further pages are then fetched in parallel.

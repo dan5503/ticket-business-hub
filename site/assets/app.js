@@ -1,4 +1,4 @@
-import { sb, $, $$, h, requireSession, startIdleTimer, clearDataCache, toast, fmtMoney, fmtPct } from "./common.js";
+import { sb, $, $$, h, requireSession, startIdleTimer, clearDataCache, forgetRecent, toast, fmtMoney, fmtPct } from "./common.js";
 import { makePortfolio, MY_TABS, PLT_TABS } from "./portfolio.js";
 import { renderInventory } from "./inventory.js";
 import { startSortableTables } from "./sortable.js";
@@ -219,6 +219,7 @@ sb.channel("sales-live")
     const r = p.new || {};
     announce(r);
     mine.onNewSale(r);
+    markPagesOld();
   })
   .subscribe((status) => live.classList.toggle("on", status === "SUBSCRIBED"));
 
@@ -232,18 +233,39 @@ const plt = makePortfolio({ base: "plt", table: "plt_sales_clean", tabs: PLT_TAB
 /* ---------- routing ---------- */
 const views = { search: renderSearch, today: renderToday, codes: renderCodes, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, discord: renderDiscord, links: renderLinks };
 let cleanup = null, lastKey = "", seq = 0, page = null;
-// Each page draws into its own box. If you switch pages while a slow one is still loading,
-// the slow one finishes into its old (now detached) box instead of covering the page you picked.
+// Pages you've opened stay in memory. Going back to one shows it instantly; if it's more than 2 minutes old it
+// quietly refreshes in the background and swaps in when ready. A new sale marks every kept page as old.
+const kept = new Map(); // page key -> { el, hash, at, scroll }
+const FRESH_MS = 2 * 60 * 1000;
+function markPagesOld() { kept.forEach((k) => (k.at = 0)); forgetRecent(); }
+async function draw(key, root, rest) {
+  return key === "p" ? mine.renderPortfolio(root, rest) : key === "plt" ? plt.renderPortfolio(root, rest) : views[key](root, rest);
+}
 async function route() {
   const my = ++seq;
   const hash = decodeURIComponent(location.hash.slice(1));
   const [top, ...rest] = hash.split("/");
   const key = views[top] ? top : top === "plt" ? "plt" : top === "p" ? "p" : "today";
+  if (lastKey && kept.has(lastKey) && lastKey !== key) kept.get(lastKey).scroll = window.scrollY;
   currentKey = key; paintNav(key);
   $("#tape").classList.toggle("hidden", key === "plt"); // your personal ticker stays off the company page
   if (typeof cleanup === "function") cleanup();
   cleanup = null;
   const view = $("#view");
+  const k = kept.get(key);
+  if (key !== lastKey && k && k.hash === hash) {
+    // instant: show the kept page
+    page = k.el; view.replaceChildren(page); window.scrollTo(0, k.scroll || 0); lastKey = key;
+    if (Date.now() - k.at < FRESH_MS) return;
+    const fresh = h("div", { class: "page" });
+    try {
+      await draw(key, fresh, rest);
+      if (my !== seq) return;
+      const y = window.scrollY; page = fresh; view.replaceChildren(fresh); window.scrollTo(0, y);
+      kept.set(key, { el: fresh, hash, at: Date.now(), scroll: y });
+    } catch (err) { console.error(err); }
+    return;
+  }
   if (key !== lastKey || !page) {
     page = h("div", { class: "page" }, h("div", { class: "empty" }, "Loading…"));
     view.replaceChildren(page);
@@ -252,8 +274,9 @@ async function route() {
   lastKey = key;
   const root = page;
   try {
-    const c = key === "p" ? await mine.renderPortfolio(root, rest) : key === "plt" ? await plt.renderPortfolio(root, rest) : await views[key](root, rest);
-    if (my === seq) cleanup = c; else if (typeof c === "function") c();
+    const c = await draw(key, root, rest);
+    if (my === seq) { cleanup = c; if (typeof c !== "function") kept.set(key, { el: root, hash, at: Date.now(), scroll: 0 }); }
+    else if (typeof c === "function") c();
   } catch (err) {
     console.error(err);
     if (my === seq) root.replaceChildren(h("div", { class: "card empty" }, h("h2", { text: "Couldn't load this page" }), h("p", { text: err.message || String(err) })));
