@@ -1,4 +1,4 @@
-import { sb, $, $$, h, requireSession, startIdleTimer, clearDataCache, forgetRecent, toast, fmtMoney, fmtPct } from "./common.js";
+import { sb, $, $$, h, requireSession, clearDataCache, forgetRecent, toast, fmtMoney, fmtPct } from "./common.js";
 import { makePortfolio, MY_TABS, PLT_TABS } from "./portfolio.js";
 import { renderInventory } from "./inventory.js";
 import { startSortableTables } from "./sortable.js";
@@ -12,7 +12,7 @@ import { renderToday } from "./today.js";
 import { renderSearch } from "./search.js";
 
 await requireSession();
-startIdleTimer(30);
+// No auto-logout: you stay signed in until you press Log out (in the gear menu).
 
 $("#signout").onclick = async () => { await clearDataCache(); await sb.auth.signOut(); location.replace("index.html"); };
 
