@@ -19,8 +19,8 @@ $("#signout").onclick = async () => { await clearDataCache(); await sb.auth.sign
 /* ---------- menu: 4 areas, the pages of the current area underneath ---------- */
 const GROUPS = [
   ["today", "Today", "🏠", [["today", "Today", "today"]]],
-  ["money", "Money", "💰", [["p/month", "Your sales", "p"], ["p/sales", "Sales list", "p-list"], ["plt/overview", "PLT sales", "plt"]]],
-  ["buying", "Buying", "🎟", [["presales", "Presales", "presales"], ["signups", "Sign-ups", "signups"], ["deals", "Deals", "deals"], ["inventory", "Inventory", "inventory"], ["codes", "Codes & Cards", "codes"]]],
+  ["money", "Money", "💰", [["p/month", "Your sales", "p"], ["p/sales", "Sales list", "p-list"], ["inventory", "Inventory", "inventory"], ["plt/overview", "PLT sales", "plt"]]],
+  ["buying", "Buying", "🎟", [["presales", "Presales", "presales"], ["signups", "Sign-ups", "signups"], ["deals", "Deals", "deals"], ["codes", "Codes & Cards", "codes"]]],
   ["research", "Research", "📈", [["learning", "Learning Center", "learning"], ["spotify", "Social & Charts", "spotify"]]],
 ];
 const TOOLS = { discord: "Discord sales sync", links: "My Sites", search: "Search" };
@@ -32,7 +32,7 @@ function paintNav(key) {
   if (g) { const page = location.hash.slice(1) || g[3][0][0]; lastIn[g[0]] = page; try { localStorage.setItem("hub-last-page", JSON.stringify(lastIn)); } catch {} }
   const href = (gr) => `#${lastIn[gr[0]] || gr[3][0][0]}`;
   const btn = (gr, cls) => h("a", { class: `${cls} ${g && g[0] === gr[0] ? "active" : ""}`, href: href(gr), "data-group": gr[0] },
-    cls === "bb" ? h("span", { class: "bb-i", text: gr[2] }) : "", h("span", { text: gr[1] }), (gr[0] === "buying" ? dots.big || dots.orders : dots[gr[0]]) ? h("i", { class: "dot" }) : "");
+    cls === "bb" ? h("span", { class: "bb-i", text: gr[2] }) : "", h("span", { text: gr[1] }), (gr[0] === "buying" ? dots.big : gr[0] === "money" ? dots.orders : dots[gr[0]]) ? h("i", { class: "dot" }) : "");
   $("#groups").replaceChildren(...GROUPS.map((gr) => btn(gr, "grp")));
   $("#bottombar").replaceChildren(...GROUPS.map((gr) => btn(gr, "bb")));
   const sub = key === "p" && /^#p\/sales(\/|$)/.test(location.hash) ? "p-list" : key;
