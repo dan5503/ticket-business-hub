@@ -30,7 +30,8 @@ const dots = {};
 function paintNav(key) {
   const g = groupOf(key);
   if (g) { const page = location.hash.slice(1) || g[3][0][0]; lastIn[g[0]] = page; try { localStorage.setItem("hub-last-page", JSON.stringify(lastIn)); } catch {} }
-  const href = (gr) => `#${lastIn[gr[0]] || gr[3][0][0]}`;
+  // go back to the last page used in that area, but only if that page still belongs to it (pages can move between areas)
+  const href = (gr) => { const last = lastIn[gr[0]], top = (x) => (x || "").split("/")[0]; return `#${last && gr[3].some(([hsh]) => top(hsh) === top(last)) ? last : gr[3][0][0]}`; };
   const btn = (gr, cls) => h("a", { class: `${cls} ${g && g[0] === gr[0] ? "active" : ""}`, href: href(gr), "data-group": gr[0] },
     cls === "bb" ? h("span", { class: "bb-i", text: gr[2] }) : "", h("span", { text: gr[1] }), (gr[0] === "buying" ? dots.big : gr[0] === "money" ? dots.orders : dots[gr[0]]) ? h("i", { class: "dot" }) : "");
   $("#groups").replaceChildren(...GROUPS.map((gr) => btn(gr, "grp")));
