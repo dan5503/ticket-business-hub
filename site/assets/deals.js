@@ -7,7 +7,7 @@ import { sb, h, fetchAll, fmtInt, fmtDate, fmtMoney, toast, niceError, todayISO 
 import { arrange } from "./layout.js";
 
 const MAILBOX = "danielbehman@primelioninc.com";
-const UI = { tab: "presale", show: 60, dtab: "active", dshow: 40, stab: "open", sshow: 60, sort: { presales: "smart", deals: "smart", signups: "smart" } };
+const UI = { tab: "presale", show: 60, dtab: "active", dshow: 40, stab: "open", sshow: 60, sort: { presales: "smart", deals: "newest", signups: "smart" } };
 const KINDS = { presale: "Presale", onsale: "On sale", deal: "Deal", signup: "Sign-up", news: "Newsletter" };
 const SIDE = new Set(["deal", "signup"]); // kinds that have their own page, kept off the Presales lists
 const lc = (v) => (v || "").trim().toLowerCase();
