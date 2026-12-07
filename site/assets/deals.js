@@ -277,15 +277,40 @@ async function renderInbox(root, mode) {
       shown.length ? h("div", { class: "offer-list mt" }, shown.map(dealCard)) : "",
       all.length > open.length ? h("details", { class: "mt" }, h("summary", { class: "small", text: `Used or expired (${all.length - open.length})` }), h("div", { class: "offer-list mt" }, all.filter((e) => !open.includes(e)).map(dealCard))) : "");
   }
+  // When a deal has no end date, work out whether it has passed anyway: the last show date in the email has gone by,
+  // it's a Black Friday / Cyber Monday offer from an earlier week, or it's over 30 days old with nothing else to go on.
+  const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  function lastShow(e) {
+    const txt = String(e.event_dates || ""), got = new Date(e.received_at || Date.now());
+    const re = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:\s*[–-]\s*(\d{1,2})\b(?!\s*[a-z]))?(?:,?\s*(\d{4}))?/gi;
+    let m, best = null;
+    while ((m = re.exec(txt))) {
+      let y = m[4] ? +m[4] : null;
+      if (!y) { const later = /\b(20\d\d)\b/.exec(txt.slice(re.lastIndex)); y = later ? +later[1] : got.getFullYear(); }
+      let d = new Date(y, MON[m[1].toLowerCase().slice(0, 3)], +(m[3] || m[2]), 23, 59);
+      if (!m[4] && d < got - 60 * 86400000) d = new Date(y + 1, d.getMonth(), d.getDate(), 23, 59);
+      if (!best || d > best) best = d;
+    }
+    return best;
+  }
+  function passed(e, now) {
+    if (e.ends_at) return Date.parse(e.ends_at) <= now;
+    const last = lastShow(e);
+    if (last) return last.getTime() < now;
+    const got = Date.parse(e.received_at || "") || now;
+    if (/black\s*friday|cyber\s*(monday|week)/i.test(`${e.subject || ""} ${e.discount || ""}`)) { const y = new Date(got).getFullYear(); return now > new Date(y, 11, 3).getTime(); }
+    return now - got > 30 * 86400000;
+  }
   function paintDeals() {
-    const now = Date.now(), live = (e) => !e.ends_at || Date.parse(e.ends_at) > now;
+    const now = Date.now(), live = (e) => !passed(e, now);
     const deals = emails.filter((e) => e.kind === "deal" && !isCash(e));
     const tabs = {
       active: ["Active", (e) => !e.done && live(e)],
       soon: ["Ending in 48h", (e) => !e.done && e.ends_at && Date.parse(e.ends_at) > now && Date.parse(e.ends_at) < now + 48 * 3600000],
       mine: ["Your artists", (e) => !e.done && live(e) && (e.artists || []).some((a) => matchName(held, a) || matchName(sold, a))],
-      all: ["Last 30 days", (e) => Date.parse(e.received_at) > now - 30 * 86400000 || e.pinned],
+      all: ["Last 30 days", (e) => (Date.parse(e.received_at) > now - 30 * 86400000 && live(e)) || e.pinned],
       done: ["Done", (e) => e.done],
+      gone: ["Passed", (e) => !e.done && !live(e)],
     };
     const [, pick] = tabs[UI.dtab];
     const list = applySort(deals.filter(pick), "deals", (a, b) => (b.pinned - a.pinned) || (Date.parse(a.ends_at || "2999-01-01") - Date.parse(b.ends_at || "2999-01-01")) || (Date.parse(b.received_at) - Date.parse(a.received_at)));
@@ -321,7 +346,7 @@ async function renderInbox(root, mode) {
 
   const card = (title, body, note) => h("section", { class: "card" }, h("div", { class: "card-head" }, h("h2", { class: "card-title", text: title })), body, note ? h("p", { class: "note-line", text: note }) : "");
   if (mode === "deals") {
-    const activeN = emails.filter((e) => e.kind === "deal" && !isCash(e) && !e.done && (!e.ends_at || Date.parse(e.ends_at) > Date.now())).length;
+    const activeN = emails.filter((e) => e.kind === "deal" && !isCash(e) && !e.done && !passed(e, Date.now())).length;
     root.replaceChildren(
       h("div", { class: "page-head" }, h("div", {},
         h("h1", { text: "Deals" }),
