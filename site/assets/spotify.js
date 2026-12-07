@@ -323,7 +323,7 @@ export async function renderSpotify(root) {
   ].map(([t, u]) => h("a", { class: "btn small ghost", href: u, target: "_blank", rel: "noopener noreferrer", text: `${t} ↗` })));
   async function profile(x) {
     const sp = x.sp, k = x.k, name = sp?.name || x.p?.name || x.name, p = x.p;
-    const mine = yoursByKey.get(k) || { h: hist.get(lc(name)), hold: hold.get(lc(name)) };
+    const mine = { ...(yoursByKey.get(k) || { h: hist.get(lc(name)), hold: hold.get(lc(name)) }), name };
     const songs = songsOf(k);
     const trend = h("div");
     if (sp) {
