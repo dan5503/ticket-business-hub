@@ -137,7 +137,7 @@
     // Discord now shows "Sunday, April 18, 2027 • 6:30 PM" above "Honda Center • Anaheim, CA": skip the date line when looking for the venue
     const isDate = l => /\w+day, \w+ \d+, \d{4}/.test(l);
     const dateLine = lines.find(isDate) || '';
-    const venueLine = lines.find(l => l.includes('•') && !/Section/.test(l) && !isDate(l)) || '';
+    const venueLine = lines.find(l => l.includes('•') && !/Section/.test(l) && !isDate(l) && !/^\d{1,2}:\d{2}/.test(l) && !/\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/i.test(l)) || '';
     const seat = (lines.find(l => /Section .* Row .* Qty/.test(l)) || '').match(/Section (.+?) • Row (.+?) • Qty: (\d+)/) || [];
     const vparts = venueLine.split(' • ');
     const venue = clean(vparts[0]), city = clean(vparts.slice(1).join(' • '));
@@ -171,7 +171,9 @@
       marketplace: f['CUSTOMER'] || null,
       notes: f['PUBLIC NOTES'] || null,
       account: email,
-      order_number: order
+      order_number: order,
+      // the message's own lines, so the hub can re-read venue/date itself if Discord changes its layout again
+      desc_lines: lines.slice(0, 8)
     };
   }
   const visibleSales = source => [...document.querySelectorAll('li[id^="chat-messages-"]')].map(li => parseMsg(li, source)).filter(Boolean);
