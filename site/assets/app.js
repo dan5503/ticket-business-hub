@@ -283,5 +283,16 @@ async function route() {
   }
 }
 startSortableTables();
+// The hub always opens on Today (desktop and the phone home-screen app). A plain refresh keeps the page you're on,
+// and coming back after 30+ minutes away also starts you on Today.
+{
+  const nav = performance.getEntriesByType?.("navigation")?.[0]?.type;
+  if (nav !== "reload" && location.hash && !location.hash.startsWith("#today")) history.replaceState(null, "", "#today");
+  let hiddenAt = 0;
+  addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt > 30 * 60000 && !location.hash.startsWith("#today")) location.hash = "#today";
+  });
+}
 addEventListener("hashchange", route);
 route();
