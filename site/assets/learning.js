@@ -2,6 +2,7 @@
 // Data comes from the learning_center() database function, which groups every sale by section type,
 // price paid, how far ahead it was bought, row, tickets per order, event weekday, city, venue and artist.
 import { sb, h, fmtMoney, fmtInt, fmtPct, niceError } from "./common.js";
+import { presaleScorecard } from "./scorecard.js";
 import { arrange } from "./layout.js";
 
 const UI = { book: "both", period: "all", artist: "", city: "", tier: "", price: "", type: "", sport: "", fame: "" };
@@ -65,7 +66,7 @@ export async function renderLearning(root) {
     h("div", { class: "page-head" }, h("div", {},
       h("h1", { text: "Learning Center" }),
       h("p", { class: "sub", text: "What sold well, what didn't, and why. Every past sale grouped by section, price paid, timing, row, city and more, so you can see what to go for and what to avoid." }))),
-    filters, invBox, out);
+    filters, invBox, presaleScorecard(), out);
 
   let seq = 0, data = null;
   async function load() {

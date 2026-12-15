@@ -35,6 +35,9 @@ export async function renderToday(root) {
     return (data || []).map((m) => ({ ...m, pct_1d: m.listeners - m.daily_change ? (100 * m.daily_change) / (m.listeners - m.daily_change) : 0 }))
       .sort((a, b) => Math.abs(b.pct_1d || 0) - Math.abs(a.pct_1d || 0)).slice(0, 4);
   }).catch(() => []);
+  const healthP = sb.rpc("hub_health").then((r) => (r.error ? [] : r.data || []), () => []);
+  const bigP = sb.from("deal_alerts_pending").select("id,kind,subject,artists,starts_at,ends_at,link,score,my_n,plt_n").gte("score", 75).order("score", { ascending: false }).limit(6).then((r) => r.data || [], () => []);
+  const staleP = sb.from("stale_inventory").select("artist,venue,event_date,days_left,left_qty,left_cost,breakeven_per,sold_qty,last_sale,expected_profit,recent_per,recent_n,reason").order("event_date").limit(30).then((r) => r.data || [], () => []);
   const [orders, upcoming, sales, shows, prefs] = await Promise.all([
     sb.from("order_check").select("id,status,event_name,order_number,account,site,received_at,problems").in("status", ["missing", "mismatch"]).limit(20).then((r) => r.data || []),
     sb.from("deal_emails").select("id,kind,subject,artists,starts_at,ends_at,link,discount,event_name,pinned")
@@ -61,7 +64,7 @@ export async function renderToday(root) {
 
   // ---------- cards ----------
   // title "Bought today · 12 tix · $1,200" → title "Bought today" + grey details; the plain title is the card's key for moving it
-  const ACCENT = { "to do": "pink", "needs you now": "red", deadlines: "pink", money: "gold", "bought today": "cyan", "latest sales": "green", "shows this week": "orange", "worth a look": "violet" };
+  const ACCENT = { "sell soon": "orange", "to do": "pink", "needs you now": "red", deadlines: "pink", money: "gold", "bought today": "cyan", "latest sales": "green", "shows this week": "orange", "worth a look": "violet" };
   const card = (title, href, body, cls = "", extra = null) => {
     const [main, ...meta] = title.replace(/^⚠\s*/, "").split(" · ");
     const key = main.toLowerCase().trim();
@@ -107,11 +110,20 @@ export async function renderToday(root) {
     blocks.push(sec);
   }
 
-  if (orders.length) {
+  // ---------- needs you now: hub problems, orders not on the sheet, big presales (the old morning digest email) ----------
+  const [health, bigs] = await Promise.all([healthP, bigP]);
+  if (orders.length || health.length || bigs.length) {
     const item = (o) => h("li", {},
       h("a", { href: "#inventory" }, h("b", { text: o.status === "missing" ? "Not on your orders sheet" : "Doesn't match your sheet" }), ` · ${o.event_name || "Order"} · `, h("span", { class: "num", text: o.order_number || "" })),
-      h("span", { class: "sub", text: [o.account, o.site, o.problems].filter(Boolean).join(" · ") }));
-    blocks.push(card(`⚠ Needs you now · ${orders.length}`, "#inventory", h("ul", { class: "today-list" }, orders.slice(0, 6).map(item)), "today-alert"));
+      h("span", { class: "sub", text: [o.account, o.site, o.problems].filter(Boolean).join(" · ") + (o.status === "missing" ? " · add it to the sheet so the back office can PO it" : "") }));
+    const fix = (x) => h("li", {}, h(x.link ? "a" : "span", x.link ? { href: x.link } : {}, h("span", { class: `pill ${x.level === "warn" ? "bad" : ""}`, text: x.level === "warn" ? "Hub problem" : "Heads up" }), " ", h("b", { text: x.title })),
+      h("span", { class: "sub", text: x.detail || "" }));
+    const VB = { signup: "Sign up by", presale: "Presale", onsale: "On sale", deal: "Deal ends" };
+    const bigItem = (e) => { const at = e.kind === "deal" ? e.ends_at : e.starts_at; return h("li", {},
+      h("a", { href: e.kind === "signup" ? "#signups" : e.kind === "deal" ? "#deals" : "#presales" }, h("span", { class: "pill bad", text: "🔥 Big" }), " ", h("b", { text: (e.artists || [])[0] || e.subject }), ` · ${VB[e.kind] || e.kind}${at ? ` ${when(at)}` : ""}`),
+      h("span", { class: "sub", text: [`score ${e.score}`, e.my_n ? `you sold ${fmtInt(e.my_n)}` : "", e.plt_n ? `${fmtInt(e.plt_n)} PLT sales` : ""].filter(Boolean).join(" · ") })); };
+    const total = orders.length + health.length + bigs.length;
+    blocks.push(card(`⚠ Needs you now · ${total}`, null, h("ul", { class: "today-list" }, [...health.map(fix), ...orders.slice(0, 6).map(item), ...bigs.map(bigItem)]), "today-alert"));
   }
 
   // ---------- Go / Careful: your own past results for the artist ----------
@@ -194,6 +206,25 @@ export async function renderToday(root) {
     const days = Math.round((Date.parse(s.event_date + "T12:00:00") - now) / 86400000);
     return h("li", {}, h("span", {}, h("b", { text: s.artist }), ` · ${fmtInt(s.remaining_qty)} tix left`), h("span", { class: `sub ${days <= 2 ? "down" : ""}`, text: `${fmtDate(s.event_date)}${days <= 0 ? " · today" : days === 1 ? " · tomorrow" : ` · in ${days} days`}${s.venue ? ` · ${s.venue}` : ""}` }));
   })) : h("p", { class: "muted", text: "No tickets held for shows in the next 7 days." })));
+
+  // ---------- sell soon: tickets that need a push before the show ----------
+  const stale = await staleP;
+  const WHY = {
+    urgent: (s) => `Show ${s.days_left <= 0 ? "today" : s.days_left === 1 ? "tomorrow" : `in ${s.days_left} days`}. Price to sell now, even at break-even.`,
+    loss: () => "Past sales of this show lose money. Sell early, before prices drop more.",
+    slow: (s) => (s.sold_qty ? "No sales in over a week. Try a lower price." : "Nothing sold yet. Check the listing and price."),
+    nohistory: () => "No past sales to compare. Watch it closely.",
+  };
+  const PILL = { urgent: ["Sell now", "bad"], loss: ["Losing", "bad"], slow: ["Slow", "warn"], nohistory: ["No history", ""] };
+  const ORDER = { urgent: 0, loss: 1, slow: 2, nohistory: 3 };
+  const st = stale.slice().sort((a, b) => ORDER[a.reason] - ORDER[b.reason] || a.event_date.localeCompare(b.event_date));
+  const atRisk = st.reduce((t, s) => t + Number(s.left_cost || 0), 0);
+  blocks.push(card(`Sell soon · ${fmtInt(st.length)} show${st.length === 1 ? "" : "s"} · ${fmtMoney(atRisk, true)} at cost`, "#inventory", st.length ? h("ul", { class: "today-list" }, st.slice(0, 8).map((s) => {
+    const [pt, pc] = PILL[s.reason] || ["", ""];
+    const price = [s.breakeven_per ? `break-even ${fmtMoney(s.breakeven_per)}/tix` : "", s.recent_per ? `recent sales ${fmtMoney(s.recent_per)}/tix` : ""].filter(Boolean).join(" · ");
+    return h("li", {}, h("a", { href: `#inventory/find/${encodeURIComponent(s.artist)}` }, h("span", { class: `pill ${pc}`, text: pt }), " ", h("b", { text: s.artist }), ` · ${fmtInt(s.left_qty)} tix · ${fmtDate(s.event_date)}`),
+      h("span", { class: "sub", text: [WHY[s.reason]?.(s), price, s.venue].filter(Boolean).join(" · ") }));
+  })) : h("p", { class: "muted", text: "Nothing needs a push. Every show in the next 3 weeks is selling on pace." })));
 
   // ---------- worth a look: Spotify moves for artists you hold ----------
   const movers = await moversP;
