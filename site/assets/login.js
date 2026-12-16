@@ -1,6 +1,6 @@
 import { sb, $, niceError } from "./common.js";
 
-const forms = { login: $("#login-form"), forgot: $("#forgot-form"), signup: $("#signup-form") };
+const forms = { login: $("#login-form"), forgot: $("#forgot-form"), };
 const msg = $("#msg");
 const appUrl = new URL("app.html", location.href).href;
 const resetUrl = new URL("reset.html", location.href).href;
@@ -19,7 +19,7 @@ function say(text, kind = "") {
 function busy(form, on) { form.querySelector("button[type=submit]").disabled = on; }
 
 $("#show-forgot").onclick = () => show("forgot");
-$("#show-signup").onclick = () => show("signup");
+
 document.querySelectorAll(".back").forEach((b) => (b.onclick = () => show("login")));
 
 if (new URLSearchParams(location.search).get("idle")) say("You were signed out after 30 minutes of inactivity.");
@@ -46,19 +46,4 @@ forms.forgot.addEventListener("submit", async (e) => {
   say("If that email has an account, a reset link is on its way. Check your inbox.", "ok");
 });
 
-forms.signup.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const pw = $("#su-password").value;
-  if (pw.length < 12) return say("Use at least 12 characters.", "error");
-  if (pw !== $("#su-password2").value) return say("Passwords don't match.", "error");
-  busy(forms.signup, true);
-  const { data, error } = await sb.auth.signUp({ email: $("#su-email").value.trim(), password: pw, options: { emailRedirectTo: appUrl } });
-  busy(forms.signup, false);
-  if (error) return say(niceError(error), "error");
-  if (data.session) return location.replace(appUrl);
-  // The owner's account is confirmed automatically, so sign straight in.
-  const r = await sb.auth.signInWithPassword({ email: $("#su-email").value.trim(), password: pw });
-  if (!r.error) return location.replace(appUrl);
-  show("login");
-  say("Account created! Sign in with your new password.", "ok");
-});
+// New accounts are closed (blocked in the database too).

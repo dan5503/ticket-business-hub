@@ -28,8 +28,6 @@
         <button class="primary" type="submit">Sign in</button>
         <div class="row mt">
           <button type="button" class="linkish" id="show-forgot">Forgot password?</button>
-          <span class="spacer"></span>
-          <button type="button" class="linkish" id="show-signup">First time? Create account</button>
         </div>
       </form>
 
@@ -42,18 +40,6 @@
         <div class="mt"><button type="button" class="linkish back">← Back to sign in</button></div>
       </form>
 
-      <form id="signup-form" class="hidden" novalidate>
-        <h1>Create your account</h1>
-        <p class="muted small">Only the owner's email is allowed. Everyone else is blocked.</p>
-        <label for="su-email">Email</label>
-        <input id="su-email" type="email" autocomplete="username" required>
-        <label for="su-password">Password (at least 12 characters)</label>
-        <input id="su-password" type="password" autocomplete="new-password" minlength="12" required>
-        <label for="su-password2">Confirm password</label>
-        <input id="su-password2" type="password" autocomplete="new-password" minlength="12" required>
-        <button class="primary" type="submit">Create account</button>
-        <div class="mt"><button type="button" class="linkish back">← Back to sign in</button></div>
-      </form>
 
       <div id="msg" class="msg hidden" role="alert"></div>
     </div>
