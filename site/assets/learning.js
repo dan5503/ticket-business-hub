@@ -81,7 +81,7 @@ export async function renderLearning(root) {
     if (!hit) { try { hit = JSON.parse(localStorage.getItem("lc:" + ck) || "null"); } catch { hit = null; } }
     out.classList.toggle("lc-loading", !hit);
     if (hit) { data = hit; paintFilters(); paintBody(); } // show the last result right away, then refresh it
-    const { data: r, error } = await sb.rpc("learning_center", args);
+    const { data: r, error } = await sb.rpc("learning_center_cached", args);
     if (my !== seq) return;
     out.classList.remove("lc-loading");
     if (error) { if (!hit) out.replaceChildren(h("p", { class: "neg", text: niceError(error) })); return; }
