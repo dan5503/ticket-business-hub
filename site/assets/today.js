@@ -37,7 +37,7 @@ export async function renderToday(root) {
   }).catch(() => []);
   const healthP = sb.rpc("hub_health").then((r) => (r.error ? [] : r.data || []), () => []);
   const bigP = sb.from("deal_alerts_pending").select("id,kind,subject,artists,starts_at,ends_at,link,score,my_n,plt_n").gte("score", 75).order("score", { ascending: false }).limit(6).then((r) => r.data || [], () => []);
-  const dropsP = sb.from("drop_picks").select("id,event_id,site,artist,event_name,venue,event_date,section,qty,price,pinged_at,buy_link,my_n,my_roi,plt_n,plt_roi,basis,est_roi,verdict").is("dismissed_at", null).gte("pinged_at", new Date(Date.now() - 48 * 3600000).toISOString()).order("est_roi", { ascending: false }).limit(10).then((r) => r.data || [], () => []);
+  const dropsP = sb.from("drop_picks").select("id,event_id,site,artist,event_name,venue,event_date,section,qty,price,pinged_at,buy_link,my_n,my_roi,plt_n,plt_roi,basis,est_roi,verdict,resale_min,resale_n").is("dismissed_at", null).gte("pinged_at", new Date(Date.now() - 48 * 3600000).toISOString()).order("est_roi", { ascending: false }).limit(10).then((r) => r.data || [], () => []);
   const staleP = sb.from("stale_inventory").select("artist,venue,event_date,days_left,left_qty,left_cost,breakeven_per,sold_qty,last_sale,expected_profit,recent_per,recent_n,reason").order("event_date").limit(30).then((r) => r.data || [], () => []);
   const [orders, upcoming, sales, shows, prefs] = await Promise.all([
     sb.from("order_check").select("id,status,event_name,order_number,account,site,received_at,problems").in("status", ["missing", "mismatch"]).limit(20).then((r) => r.data || []),
@@ -234,7 +234,7 @@ export async function renderToday(root) {
       li.append(
         h("div", {}, h("span", { class: `pill ${d.verdict === "good" ? "good" : "warn"}`, text: d.verdict === "good" ? `~${pct(d.est_roi)} upside` : `maybe ~${pct(d.est_roi)}` }), " ",
           h("b", { text: d.artist }), ` · ${d.venue || d.event_name || ""}${d.event_date ? ` · ${fmtDate(d.event_date.slice(0, 10))}` : ""}`),
-        h("span", { class: "sub", text: [`${d.qty ? `${d.qty} tix` : "tix"} in ${d.section || "?"} from ${fmtMoney(d.price)}`, `${d.site}`, `dropped ${when(d.pinged_at)}`].join(" · ") }),
+        h("span", { class: "sub", text: [`${d.qty ? `${d.qty} tix` : "tix"} in ${d.section || "?"} from ${fmtMoney(d.price)}`, d.resale_min ? `resale floor ${fmtMoney(d.resale_min)}${d.resale_n ? ` (${fmtInt(d.resale_n)} listed)` : ""}` : "", `${d.site}`, `dropped ${when(d.pinged_at)}`].filter(Boolean).join(" · ") }),
         h("span", { class: "sub", text: `${hist}${d.basis ? ` · compared with ${d.basis}` : ""}` }),
         h("div", { class: "row mt" },
           d.buy_link ? h("a", { class: "btn small primary", href: d.buy_link, target: "_blank", rel: "noopener noreferrer", text: `Open on ${d.site} ↗` }) : h("span", { class: "small muted", text: `Search ${d.site} for this show` }),
