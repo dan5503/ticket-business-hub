@@ -75,7 +75,7 @@ export async function renderToday(root) {
   };
   const blocks = [];
 
-  // ---------- to do: your own reminders; tick one and it's gone ----------
+  // ---------- to do: your own reminders; ticking one archives it under Done ----------
   if (todos) {
     const list = h("ul", { class: "today-list todo-list" });
     const meta = h("span", { class: "tc-meta" });
@@ -87,7 +87,7 @@ export async function renderToday(root) {
         box.disabled = true; li.classList.add("todo-done");
         const { error } = await sb.from("reminders").update({ done_at: new Date().toISOString() }).eq("id", t.id);
         if (error) { box.checked = false; box.disabled = false; li.classList.remove("todo-done"); alert("Couldn't save that. Try again."); return; }
-        setTimeout(() => { li.remove(); count(); }, 450);
+        setTimeout(() => { li.remove(); count(); if (archive.open) loadDone(); }, 450);
       } });
       li.append(h("label", { class: "todo-label" }, box, h("span", { text: t.text })),
         h("span", { class: "sub", text: `added ${new Date(t.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: NY })}` }));
@@ -105,7 +105,22 @@ export async function renderToday(root) {
       if (error) { alert("Couldn't add that. Try again."); return; }
       input.value = ""; list.append(row(data)); count(); input.focus();
     } }, input, h("button", { type: "submit", class: "small", text: "Add" }));
-    const sec = card("To do", null, h("div", {}, list, empty, form), "today-todo", meta);
+    // finished tasks are archived (never deleted): open "Done" to see them or put one back
+    const doneList = h("ul", { class: "today-list todo-list" });
+    async function loadDone() {
+      const { data } = await sb.from("reminders").select("id,text,created_at,done_at").not("done_at", "is", null).order("done_at", { ascending: false }).limit(100);
+      doneList.replaceChildren(...(data || []).map((t) => h("li", { class: "todo-item todo-archived" },
+        h("span", { class: "todo-label" }, h("s", { text: t.text })),
+        h("span", { class: "sub" }, `done ${new Date(t.done_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: NY })} · `,
+          h("button", { type: "button", class: "linkish", text: "Put back", onclick: async () => {
+            const { data: back, error } = await sb.from("reminders").update({ done_at: null }).eq("id", t.id).select("id,text,created_at").single();
+            if (error) { alert("Couldn't put that back. Try again."); return; }
+            list.append(row(back)); count(); loadDone();
+          } })))));
+      if (!data?.length) doneList.replaceChildren(h("li", { class: "muted", text: "Nothing finished yet." }));
+    }
+    const archive = h("details", { class: "mt", ontoggle: () => { if (archive.open) loadDone(); } }, h("summary", { class: "small muted", text: "Done (archived)" }), doneList);
+    const sec = card("To do", null, h("div", {}, list, empty, form, archive), "today-todo", meta);
     count();
     blocks.push(sec);
   }
