@@ -886,7 +886,8 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .todo-list li { align-items: center; transition: opacity .4s ease; }
 .todo-label { display: flex; align-items: center; gap: 10px; cursor: pointer; flex: 1; min-width: 0; }
 .todo-label input { width: 20px; height: 20px; flex: none; accent-color: #3ddc97; cursor: pointer; }
-.todo-label span { font-weight: 600; }
+.todo-label span { font-weight: 800; font-size: 1.15rem; line-height: 1.3; }
+.todo-archived .todo-label s { font-weight: 600; font-size: 1rem; }
 .todo-item.todo-done { opacity: .35; }
 .todo-item.todo-done .todo-label span { text-decoration: line-through; }
 .todo-add { display: flex; gap: 8px; margin-top: 10px; }
