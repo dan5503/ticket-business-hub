@@ -1120,3 +1120,23 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .dp-cs { overflow-x: auto; } .dp-chart { width: 100%; min-width: 640px; display: block; } .dp-chart text { fill: #94a3b8; font: 11px "Segoe UI", sans-serif; } .dp-chart .gl { stroke: #1e293b; stroke-dasharray: 3 4; } .dp-chart .bar { fill: #22b8d1; } .dp-chart .ln, .dp-chart .ln2 { fill: none; stroke: #60a5fa; stroke-width: 2; } .dp-chart .ln2 { stroke: #4ade80; stroke-width: 1.5; } .dp-chart .hit { fill: transparent; } .dp-chart .hit:hover { fill: rgba(255,255,255,.07); }
 .dp-calls { display: grid; gap: 8px; } .dp-calls summary { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; cursor: pointer; } .dp-calls section { margin-top: 12px; } .dp-calls h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--m); margin-bottom: 4px; } .dp-calls p { white-space: pre-wrap; line-height: 1.5; max-width: 85ch; } .dp-calls .row { margin-top: 12px; }
 @media (max-width: 760px) { .dp-charts { grid-template-columns: 1fr; } .dp-bar > .dp-f { flex: 1 1 42%; } .dp-times { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .dp-times button { white-space: nowrap; flex: none; } .dp-pop { max-width: 78vw; } .dp-table td { max-width: 200px; } }
+
+/* 💳 card shortcut in the top bar */
+.cardbtn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 10px; font-size: 13px; font-weight: 700; white-space: nowrap; color: #fff; background: linear-gradient(135deg, #083a85, #1f6fd0); border: 1px solid rgba(255,255,255,.18); flex: none; }
+.cardpop { position: fixed; z-index: 75; top: 64px; left: 50%; transform: translateX(-50%); width: min(400px, calc(100vw - 20px)); max-height: calc(100vh - 90px); overflow: auto; display: grid; gap: 8px; padding: 12px; background: var(--panel, #12141c); border: 1px solid var(--line-2, var(--line)); border-radius: 14px; box-shadow: 0 24px 70px rgba(0,0,0,.65); }
+.cardpop.hidden { display: none; }
+.cardpop-head { display: flex; gap: 8px; } .cardpop-head select { flex: 1; min-width: 0; }
+.cardpop-lines { display: grid; gap: 4px; }
+.cardpop-line { display: grid; grid-template-columns: 108px 1fr auto; gap: 8px; align-items: center; text-align: left; width: 100%; padding: 9px 11px; border-radius: 9px; }
+.cardpop-line span { color: var(--text-2); font-size: 12.5px; } .cardpop-line b { overflow-wrap: anywhere; white-space: normal; } .cardpop-line i { font-style: normal; font-size: 12px; color: #7db4ff; }
+/* Logins & Notes */
+.vt-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); align-items: start; }
+.vt-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 10px 0; border-top: 1px solid var(--line); align-items: center; }
+.vt-user, .vt-pass { display: flex; align-items: center; gap: 6px; min-width: 0; } .vt-user { grid-column: 1 / -1; } .vt-user span, .vt-pw { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vt-n { padding: 10px 0; border-top: 1px solid var(--line); } .vt-note { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: var(--panel-2); border-radius: 10px; padding: 12px; margin: 8px 0 0; max-height: 60vh; overflow: auto; }
+.vp-found { margin-top: 10px; } .vp-list { display: grid; gap: 6px; max-height: 42vh; overflow: auto; margin: 8px 0; }
+.vp-row { display: grid; grid-template-columns: 20px minmax(90px, 1fr) minmax(0, 1.3fr) minmax(70px, .8fr); gap: 8px; align-items: center; font-size: 13px; } .vp-row span { overflow-wrap: anywhere; } .vp-row input[type=checkbox] { width: 18px; height: 18px; }
+@media (max-width: 760px) { .cardbtn .sb-t { display: none; } .cardpop { top: 58px; } }
+.vt-grid > .card { margin: 0; }
+@media (min-width: 761px) and (max-width: 2200px) { .searchbtn .sb-t { display: none; } .top-inner .clock { font-size: 11px; } .top-inner .live { font-size: 0; gap: 0; padding: 7px; } }
+@media (min-width: 761px) and (max-width: 1300px) { .cardbtn .sb-t { display: none; } }

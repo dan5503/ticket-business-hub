@@ -1,0 +1,3 @@
+-- Logins & Notes: applied to the project as migration "hub_secrets_logins_notes".
+-- Table public.hub_secrets (usernames, passwords and notes encrypted with private.hub_key()),
+-- RPCs secrets_list(), secret_reveal(uuid), secrets_save(jsonb). Raw encrypted columns are not readable by clients.

@@ -8,7 +8,8 @@ import { renderSpotify } from "./spotify.js";
 import { renderLearning } from "./learning.js";
 import { renderDeals, renderPresales, renderSignups } from "./deals.js";
 import { renderDrops } from "./drops.js";
-import { renderCodes, loadQuickCodes, netClass } from "./codes.js";
+import { renderCodes, loadQuickCodes, netClass, mountCardButton } from "./codes.js";
+import { renderVault } from "./vault.js";
 import { renderToday } from "./today.js";
 import { renderSearch } from "./search.js";
 import { renderDataiq, renderShows, renderLookup, renderSheet, renderCalls, renderMetrics } from "./dataplt.js";
@@ -22,7 +23,7 @@ $("#signout").onclick = async () => { await clearDataCache(); await sb.auth.sign
 const GROUPS = [
   ["today", "Today", "🏠", [["today", "Today", "today"]]],
   ["money", "Money", "💰", [["p/month", "Your sales", "p"], ["p/sales", "Sales list", "p-list"], ["inventory", "Inventory", "inventory"], ["plt/overview", "PLT sales", "plt"]]],
-  ["buying", "Buying", "🎟", [["presales", "Presales", "presales"], ["signups", "Sign-ups", "signups"], ["drops", "Drops", "drops"], ["deals", "Deals", "deals"], ["codes", "Codes & Cards", "codes"]]],
+  ["buying", "Buying", "🎟", [["presales", "Presales", "presales"], ["signups", "Sign-ups", "signups"], ["drops", "Drops", "drops"], ["deals", "Deals", "deals"], ["codes", "Codes & Cards", "codes"], ["logins", "Logins & Notes", "logins"]]],
   ["research", "Research", "📈", [["learning", "Learning Center", "learning"], ["spotify", "Social & Charts", "spotify"]]],
   ["market", "Market", "📊", [["dataiq", "DataIQ", "dataiq"], ["shows", "Shows On Sale", "shows"], ["lookup", "Event Lookup", "lookup"], ["sheet", "Presale Sheet", "sheet"], ["calls", "Presale Calls", "calls"], ["metrics", "Ticket Metrics", "metrics"]]],
 ];
@@ -65,6 +66,7 @@ async function paintQuick() {
     h("span", { text: q.label }), h("b", { class: "num", text: q.code }))));
 }
 paintQuick(); addEventListener("quickcodes", paintQuick);
+mountCardButton($("#cardbtn"), $("#cardpop"));
 
 /* ---------- clock (New York time) ---------- */
 const clock = $("#clock");
@@ -246,7 +248,7 @@ const plt = makePortfolio({ base: "plt", table: "plt_sales_clean", tabs: PLT_TAB
   emptyText: "Open #plt-sales on discord.com in Chrome, click the ALLPWST Discord Data extension and choose “Sync All History”. Company sales will appear here, separate from yours." });
 
 /* ---------- routing ---------- */
-const views = { search: renderSearch, today: renderToday, codes: renderCodes, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, drops: renderDrops, discord: renderDiscord, links: renderLinks, dataiq: renderDataiq, shows: renderShows, lookup: renderLookup, sheet: renderSheet, calls: renderCalls, metrics: renderMetrics, market: renderLookup };
+const views = { search: renderSearch, today: renderToday, codes: renderCodes, logins: renderVault, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, drops: renderDrops, discord: renderDiscord, links: renderLinks, dataiq: renderDataiq, shows: renderShows, lookup: renderLookup, sheet: renderSheet, calls: renderCalls, metrics: renderMetrics, market: renderLookup };
 let cleanup = null, lastKey = "", seq = 0, page = null;
 // Pages you've opened stay in memory. Going back to one shows it instantly; if it's more than 2 minutes old it
 // quietly refreshes in the background and swaps in when ready. A new sale marks every kept page as old.

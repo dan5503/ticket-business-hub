@@ -2,6 +2,8 @@
 // and an encrypted card vault with one-tap copy for checkout.
 import { sb, h, fmtInt, toast, modal, niceError, copyText } from "./common.js";
 import { arrange } from "./layout.js";
+import { parseCsv } from "./csv.js";
+import { parseCards } from "./vault-parse.js";
 
 const UI = { filter: "unused", q: "" };
 const NET = (label) => {
@@ -32,6 +34,46 @@ const FIELDS = [
   ["name", "Name on card"], ["number", "Card number"], ["exp", "Expiry (MM/YY)"], ["cvv", "CVV"],
   ["zip", "ZIP"], ["address", "Billing address"], ["city", "City"], ["state", "State"], ["phone", "Phone"], ["email", "Email"],
 ];
+
+// every line you might paste at checkout, in the order checkout forms ask for it
+export function cardLines(v) {
+  const [mm, yy] = (v.exp || "").split("/");
+  return [["number", "Card number", v.number], ["exp", "Expiry", v.exp], ["mm", "Exp month", yy ? mm : ""], ["yy", "Exp year", yy ? (yy.length === 2 ? `20${yy}` : yy) : ""], ["cvv", "CVV", v.cvv], ["name", "Name on card", v.name],
+    ["address", "Billing address", v.address], ["city", "City", v.city], ["state", "State", v.state], ["zip", "ZIP", v.zip], ["phone", "Phone", v.phone], ["email", "Email", v.email]].filter((x) => x[2]);
+}
+const pretty = (k, x) => (k === "number" ? x.replace(/(.{4})(?=.)/g, "$1 ") : x);
+
+// ---------- 💳 in the top bar: pick a card, tap a line to copy it ----------
+export function mountCardButton(btn, panel) {
+  let timer;
+  const hide = () => { panel.classList.add("hidden"); panel.replaceChildren(); btn.setAttribute("aria-expanded", "false"); clearTimeout(timer); };
+  async function open() {
+    panel.classList.remove("hidden"); btn.setAttribute("aria-expanded", "true");
+    panel.replaceChildren(h("p", { class: "muted", text: "Loading…" }));
+    const { data, error } = await sb.from("hub_cards").select("id,label,brand,last4").order("sort_order").order("created_at");
+    if (error) return panel.replaceChildren(h("p", { text: niceError(error) }));
+    const go = h("a", { class: "btn small", href: "#codes", onclick: hide }, data.length ? "Manage cards" : "Add your card");
+    if (!data.length) return panel.replaceChildren(h("p", { class: "muted", text: "No cards saved yet." }), go);
+    let last = null; try { last = localStorage.getItem("hub-last-card"); } catch {}
+    const pick = h("select", { "aria-label": "Card" }, data.map((c) => h("option", { value: c.id, text: `${c.label} •••• ${c.last4 || ""}`, selected: c.id === last }))), lines = h("div", { class: "cardpop-lines" });
+    const show = async () => {
+      try { localStorage.setItem("hub-last-card", pick.value); } catch {}
+      const id = pick.value;
+      try {
+        const v = await revealCard(id); if (pick.value !== id) return;
+        lines.replaceChildren(...cardLines(v).map(([k, t, x]) => h("button", { type: "button", class: "cardpop-line", title: `Copy ${t.toLowerCase()}`, onclick: () => copyText(x, `${t} copied`) },
+          h("span", { text: t }), h("b", { class: "num", text: k === "number" ? `•••• ${x.slice(-4)}` : k === "cvv" ? "•••" : pretty(k, x) }), h("i", { text: "Copy" }))));
+      } catch (e) { lines.replaceChildren(h("p", { text: niceError(e) })); }
+    };
+    pick.onchange = show;
+    panel.replaceChildren(h("div", { class: "cardpop-head" }, pick, h("button", { type: "button", class: "small ghost", "aria-label": "Close", onclick: hide }, "✕")), lines, go);
+    clearTimeout(timer); timer = setTimeout(hide, 5 * 60000);
+    await show();
+  }
+  btn.onclick = (e) => { e.stopPropagation(); panel.classList.contains("hidden") ? open() : hide(); };
+  document.addEventListener("click", (e) => { if (!panel.contains(e.target) && !e.composedPath().includes(panel)) hide(); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.classList.contains("hidden")) hide(); });
+}
 
 export async function renderCodes(root) {
   const [quick, codesRes, cardsRes] = await Promise.all([
@@ -161,19 +203,54 @@ export async function renderCodes(root) {
             if (!reveal.classList.contains("hidden")) { reveal.classList.add("hidden"); reveal.replaceChildren(); e.target.textContent = "Show"; return; }
             try {
               const v = await revealCard(c.id);
-              reveal.replaceChildren(...FIELDS.filter(([k]) => v[k]).map(([k, t]) => h("div", { class: "cv-line" }, h("span", { class: "muted small", text: t }), h("span", { class: "num", text: v[k] }),
-                h("button", { type: "button", class: "small ghost", onclick: () => copyText(v[k], `${t} copied`) }, "Copy"))));
+              reveal.replaceChildren(...cardLines(v).map(([k, t, x]) => h("div", { class: "cv-line" }, h("span", { class: "muted small", text: t }), h("span", { class: "num", text: pretty(k, x) }),
+                h("button", { type: "button", class: "small ghost", onclick: () => copyText(x, `${t} copied`) }, "Copy"))));
               reveal.classList.remove("hidden"); e.target.textContent = "Hide";
               setTimeout(() => { reveal.classList.add("hidden"); reveal.replaceChildren(); e.target.textContent = "Show"; }, 60000);
             } catch (err) { toast(niceError(err), "error"); }
           } }, "Show"),
           h("button", { type: "button", class: "small ghost", onclick: () => editCard(c) }, "Edit")),
-        h("div", { class: "cv-copy" }, copyField("number", "Number"), copyField("exp", "Exp"), copyField("cvv", "CVV"), copyField("name", "Name"), copyField("zip", "ZIP"), copyField("address", "Address")),
+        h("div", { class: "cv-copy" }, copyField("number", "Number"), copyField("exp", "Exp"), copyField("cvv", "CVV"), copyField("name", "Name"), copyField("address", "Address"), copyField("city", "City"), copyField("state", "State"), copyField("zip", "ZIP"), copyField("phone", "Phone"), copyField("email", "Email")),
         reveal);
     };
     return h("div", {},
       cards.length ? h("div", { class: "cv-list" }, cards.map(row)) : h("p", { class: "muted", text: "No cards saved yet." }),
-      h("button", { type: "button", class: "mt small", onclick: () => editCard(null) }, "+ Add a card"));
+      h("div", { class: "row mt" }, h("button", { type: "button", class: "small", onclick: () => editCard(null) }, "+ Add a card"), h("button", { type: "button", class: "small", onclick: pasteCards }, "Paste cards from a sheet")));
+  }
+  // copy the whole CITI Cards tab, paste it here, fill the shared billing details once
+  function pasteCards() {
+    const box = h("textarea", { id: "cv-paste", rows: "4", autocomplete: "off", spellcheck: "false", placeholder: "Open the CITI Cards tab, press Ctrl+A then Ctrl+C, click here and press Ctrl+V" });
+    const brand = h("select", { id: "cv-pbrand" }, ["Citi", "Match the number", "Capital One", "Chase"].map((b) => h("option", { value: b, text: b })));
+    const shared = FIELDS.filter(([k]) => !["number", "exp", "cvv"].includes(k)), inputs = Object.fromEntries(shared.map(([k]) => [k, h("input", { id: `cvp-${k}`, autocomplete: "off" })]));
+    const found = h("div", { class: "vp-found" }); let list = [];
+    box.oninput = () => {
+      list = parseCards(parseCsv(box.value));
+      found.replaceChildren(list.length ? h("div", {}, h("b", { text: `${list.length} card${list.length === 1 ? "" : "s"} found` }), list.map((c, i) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: true, onchange: (e) => (c.skip = !e.target.checked) }),
+        `${c.label || `Card ${i + 1}`} •••• ${c.number.slice(-4)} · ${c.exp || "no expiry"}${c.cvv ? "" : " · no CVV"}`,
+        !c.ok ? h("span", { class: "neg small", text: " check the number" }) : c.shortCvv ? h("span", { class: "neg small", text: " CVV looks short, a leading 0 may be missing" }) : "")))
+        : box.value.trim() ? h("p", { class: "neg small", text: "No card numbers found in that." }) : "");
+    };
+    modal("Paste cards from a sheet", h("div", {}, box, found,
+      h("div", { class: "mt" }, h("label", { for: "cv-pbrand", text: "Bank" }), brand),
+      h("p", { class: "muted small mt", text: "Billing details, added to every card above (you can change one card later):" }),
+      h("div", { class: "cv-form" }, shared.map(([k, t]) => h("div", {}, h("label", { for: `cvp-${k}`, text: t }), inputs[k])))),
+      (close) => [h("span", { class: "spacer" }), h("button", { type: "button", onclick: close }, "Cancel"),
+        h("button", { type: "button", class: "primary", onclick: async (e) => {
+          const go = list.filter((c) => !c.skip); if (!go.length) return toast("Paste your cards first", "error");
+          const bill = Object.fromEntries(shared.map(([k]) => [k, inputs[k].value.trim()]).filter(([, x]) => x));
+          e.target.disabled = true; let n = 0;
+          for (const [i, c] of go.entries()) {
+            const old = cards.find((x) => x.last4 === c.number.slice(-4));
+            let had = {}; if (old) { try { had = await revealCard(old.id); } catch { had = null; } }
+            if (had && old && had.number && had.number.replace(/\D/g, "") !== c.number) had = {};
+            const same = old && had?.number;
+            const { error } = had ? await sb.rpc("save_card", { p_id: same ? old.id : null, p_label: c.label || old?.label || `Card ${i + 1}`, p_brand: brand.value === "Match the number" ? c.brand : brand.value,
+              p_data: { ...(same ? had : {}), ...bill, number: c.number, ...(c.exp ? { exp: c.exp } : {}), ...(c.cvv ? { cvv: c.cvv } : {}) } }) : { error: { message: "Couldn't read the saved card" } };
+            if (error) { toast(`${c.label || "A card"}: ${niceError(error)}`, "error"); break; }
+            if (same) cardCache.delete(old.id); n++;
+          }
+          box.value = ""; close(); if (n) toast(`${n} card${n === 1 ? "" : "s"} saved`, "ok"); reload();
+        } }, "Save cards")]);
   }
   async function editCard(c) {
     let v = {};
@@ -195,7 +272,7 @@ export async function renderCodes(root) {
         h("span", { class: "spacer" }), h("button", { type: "button", onclick: close }, "Cancel"),
         h("button", { type: "button", class: "primary", onclick: async (e) => {
           if (!label.value.trim()) return toast("Give the card a nickname", "error");
-          const data = Object.fromEntries(FIELDS.map(([k]) => [k, inputs[k].value.trim()]).filter(([, x]) => x));
+          const data = Object.fromEntries(FIELDS.map(([k]) => [k, k === "number" ? inputs[k].value.replace(/[\s-]/g, "") : inputs[k].value.trim()]).filter(([, x]) => x));
           e.target.disabled = true;
           const { error } = await sb.rpc("save_card", { p_id: c?.id || null, p_label: label.value.trim(), p_brand: brand.value, p_data: data });
           if (error) { e.target.disabled = false; return toast(niceError(error), "error"); }
@@ -209,7 +286,7 @@ export async function renderCodes(root) {
     h("div", { class: "stack" },
       card("Card presale codes", quickBody(), "These also sit in the top bar on every page. Tap to copy.", "card presale codes"),
       card("Presale codes", trackerBody, "Paste the codes you get, then tap Mark used after you buy, with the show and how many tickets. Pasting a code you already used shows a red warning, so you don't try it twice.", "presale codes"),
-      card("Cards", cardsBody(), "Card details are encrypted the same way as your saved site logins and only decrypted when you tap Show or Copy.", "cards")));
+      card("Cards", cardsBody(), "Card details are encrypted the same way as your saved site logins and only decrypted when you open them. The 💳 button in the top bar gets you every line from any page.", "cards")));
   paintList();
   arrange(root, "codes");
 }
