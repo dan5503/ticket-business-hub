@@ -133,7 +133,7 @@ const tix = (n) => h("b", { text: `(${fmtInt(n)} ticket${n === 1 ? "" : "s"})` }
 function seatLine(l, x, names) {
   if (l.a == null) return h("div", { class: "lcf-seat" }, h("b", { text: `Section ${(names && names[l.s]) || l.s}` }), l.x ? h("span", { class: "down", text: " · removed" }) : x.rec.k === "new_section" ? h("span", { class: "up", text: " · new" }) : "");
   const seats = l.n > 1 ? `Seats ${l.a}–${l.z}` : `Seat ${l.a}`, pr = priceBit(l.p, l.o, x.rec.st);
-  return h("div", { class: "lcf-seat" }, h("b", { text: `Section ${(names && names[l.s]) || l.s}` }), l.r ? ` · Row ${l.r}` : "", ` · ${seats} `, tix(l.n), pr.length ? " · " : "", pr, " ", vividTag(tagFor(x, l), l.p));
+  return h("div", { class: "lcf-seat" }, h("b", { text: `Section ${(names && names[l.s]) || l.s}` }), l.r ? ` · Row ${l.r}` : "", ` · ${seats} `, tix(l.n), pr.length ? " · " : "", pr, " ", vividTag(tagFor(x, l), CA.has(x.rec.st) ? 0 : l.p));
 }
 function verdictOf(pick, drop) {
   if (pick) return pick.verdict === "good" ? ["good", `Worth a look · ~${pct(pick.est_roi)} upside`] : ["warn", `Maybe · ~${pct(pick.est_roi)}`];
@@ -150,7 +150,7 @@ function card(x, ctx) {
   const lines = h("div", {}), unread = x.ts > UI.readTs && !readOne.has(key);
   const names = () => { const m = evMap.get(x.event_id), b = m && bodies.get(m.hash); return b && b.names; };
   const fill = () => {
-    const all = [...(g ? [h("div", { class: "lcf-seat" }, h("b", { text: g.s || "General Admission" }), " ", g.n ? tix(g.n) : "", g.p ? " · " : "", priceBit(g.p, g.o, r.st), " ", vividTag((x.tags || {}).GA, g.p))] : []), ...(r.ln || []).map((l) => seatLine(l, x, names()))];
+    const all = [...(g ? [h("div", { class: "lcf-seat" }, h("b", { text: g.s || "General Admission" }), " ", g.n ? tix(g.n) : "", g.p ? " · " : "", priceBit(g.p, g.o, r.st), " ", vividTag((x.tags || {}).GA, CA.has(r.st) ? 0 : g.p))] : []), ...(r.ln || []).map((l) => seatLine(l, x, names()))];
     
     if (r.k === "low_stock" && r.sl) all.unshift(h("div", { class: "lcf-seat" }, h("b", { text: `${fmtInt(r.sl.count)} left` }), r.sl.prev != null ? ` · was ${fmtInt(r.sl.prev)}` : "", r.sl.threshold != null ? ` · alert at ${fmtInt(r.sl.threshold)}` : ""));
     if (r.k === "new_load") all.unshift(h("div", { class: "lcf-seat", text: [r.ps ? `${r.pn || "Presale"}: ${stamp(r.ps)} ET` : "", r.os ? `On sale: ${stamp(r.os)} ET` : ""].filter(Boolean).join(" · ") || "On-sale time not announced yet" }));
