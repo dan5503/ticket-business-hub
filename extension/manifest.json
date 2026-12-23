@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "ALLPWST Discord Data",
-  "version": "1.7",
+  "version": "1.8",
   "description": "Sends your Discord sales, your inventory Google Sheet and Lion Checker drops to your Business Hub.",
   "permissions": [
     "storage",
     "scripting",
     "tabs",
-    "alarms"
+    "alarms",
+    "offscreen"
   ],
   "host_permissions": [
     "https://discord.com/*",

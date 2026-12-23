@@ -246,3 +246,17 @@ chrome.runtime.onInstalled.addListener(async (d) => {
   }
 });
 chrome.runtime.onStartup.addListener(scheduleSelf);
+
+/* ---------- near-live drops: a hidden helper page pings every 5 seconds (Lion Checker's own page refreshes every 3) ---------- */
+async function ensureTicker() {
+  try {
+    if (chrome.offscreen && !(await chrome.offscreen.hasDocument())) {
+      await chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['DOM_PARSER'], justification: 'Check the Lion Checker drop feed every few seconds' });
+    }
+  } catch (e) {}
+}
+handlers.lcTick = async () => { lcSync(); return {}; };
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') ensureTicker(); });
+chrome.runtime.onInstalled.addListener(ensureTicker);
+chrome.runtime.onStartup.addListener(ensureTicker);
+ensureTicker();

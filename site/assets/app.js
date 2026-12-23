@@ -224,6 +224,18 @@ sb.channel("sales-live")
   })
   .subscribe((status) => live.classList.toggle("on", status === "SUBSCRIBED"));
 
+// a drop worth a look just landed (Lion Checker via the extension, or Phantom): pop it up right away
+sb.channel("drops-live")
+  .on("postgres_changes", { event: "INSERT", schema: "public", table: "drop_picks" }, (p) => {
+    const d = p.new || {};
+    if (d.dismissed_at) return;
+    const msg = `🎟 ${d.verdict === "good" ? "Drop worth a look" : "Possible drop"}: ${d.artist || ""}${d.section ? ` · sec ${d.section}` : ""}${d.price ? ` · ${fmtMoney(d.price)}` : ""}${d.est_roi ? ` · ~${Math.round(d.est_roi)}% upside` : ""}`;
+    toast(msg);
+    markPagesOld();
+    if (currentKey === "today" || currentKey === "drops") route();
+  })
+  .subscribe();
+
 /* ---------- two separate books: your sales and PLT company sales ---------- */
 const mine = makePortfolio({ base: "p", table: "sales", tabs: MY_TABS, showTag: true, inventory: true,
   emptyText: "Open #danielbehnam-sales on discord.com in Chrome, click the ALLPWST Discord Data extension and choose “Sync All History”. Your sales will stream in here." });
