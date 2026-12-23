@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ALLPWST Discord Data",
-  "version": "1.4",
-  "description": "Sends your Discord sales (#danielbehnam-sales, #plt-sales) and your inventory Google Sheet to your Business Hub.",
+  "version": "1.5",
+  "description": "Sends your Discord sales, your inventory Google Sheet and Lion Checker drops to your Business Hub.",
   "permissions": [
     "storage",
     "scripting",
@@ -13,7 +13,9 @@
     "https://discord.com/*",
     "https://jhbhkjomjjbldlofuigt.supabase.co/*",
     "https://docs.google.com/*",
-    "https://*.googleusercontent.com/*"
+    "https://*.googleusercontent.com/*",
+    "https://lionchecker.primelioninc.com/*",
+    "https://www.vividseats.com/*"
   ],
   "background": {
     "service_worker": "background.js"

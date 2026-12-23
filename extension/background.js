@@ -101,3 +101,103 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return true;
 });
 
+
+/* ---------- Lion Checker drops ----------
+   Uses your own Lion Checker login in this Chrome (read-only). Every minute: read the restock feed, send new drops to the hub,
+   then check Vivid Seats for the few the hub flags as possible buys (a drop is only a buy if Vivid isn't already cheaper). */
+const LC = 'https://lionchecker.primelioninc.com';
+let lcMetaMem = null, lcMetaAt = 0, lcBusy = false;
+const vividCache = new Map(); // productionId -> { at, tickets }
+
+async function lcJson(path) {
+  const r = await fetch(LC + path, { credentials: 'include', cache: 'no-store', redirect: 'manual' });
+  if (r.type === 'opaqueredirect' || r.status === 401 || r.status === 403 || r.status === 302) throw new Error('signin');
+  if (!r.ok) throw new Error('Lion Checker http ' + r.status);
+  return r.json();
+}
+async function lcMeta() {
+  if (lcMetaMem && Date.now() - lcMetaAt < 6 * 3600e3) return lcMetaMem;
+  const st = await lcJson('/api/state?include=meta');
+  const c = st.cols || [], ix = (n) => c.indexOf(n), m = {};
+  for (const ev of st.events || []) {
+    m[ev[ix('event_id')]] = { label: ev[ix('label')], artist: ev[ix('artist')], venue: ev[ix('venue')], city: ev[ix('city')], state: ev[ix('state')],
+      date: ev[ix('event_date')], time: ev[ix('event_time')], vivid: ev[ix('vivid_url')], stubhub: ev[ix('stubhub_url')], seatgeek: ev[ix('seatgeek_url')] };
+  }
+  lcMetaMem = m; lcMetaAt = Date.now();
+  return m;
+}
+const lcSource = (id) => (/^SG/i.test(id) ? 'seatgeek' : /^AX/i.test(id) ? 'axs' : 'ticketmaster');
+function lcRow(x, meta) {
+  const ev = meta[x.event_id] || {};
+  const seats = Array.isArray(x.seats) ? x.seats : [];
+  const prices = Object.values(x.seat_prices || {}).map(Number).filter((n) => n > 0);
+  const [section, row] = (seats[0] || '').split(':');
+  const src = lcSource(x.event_id);
+  return {
+    event_id: x.event_id, revision: x.revision, ts: x.ts, label: x.label || ev.label, artist: ev.artist || null,
+    venue: ev.venue || null, city: ev.city || null, state: ev.state || null, event_date: ev.date || null, event_time: ev.time || null,
+    source: src, section: section || null, row_name: row || null, seats, qty: x.released || seats.length || null,
+    price: prices.length ? Math.min(...prices) / 100 : null, available: x.available ?? null,
+    vivid_url: ev.vivid || null, stubhub_url: ev.stubhub || null, seatgeek_url: ev.seatgeek || null,
+    buy_link: src === 'ticketmaster' ? 'https://www.ticketmaster.com/event/' + x.event_id : src === 'seatgeek' ? (ev.seatgeek || null) : null
+  };
+}
+// "310" -> level 3, "Section 214"/"C214" -> level 2, "Floor A"/"GA" -> F
+const secNum = (s) => { const m = String(s || '').match(/(\d{1,4})/); return m ? Number(m[1]) : null; };
+const secLevel = (s) => { const n = secNum(s); return n == null || n < 100 ? 'F' : String(Math.floor(n / 100)); };
+async function vividTickets(url) {
+  const id = (String(url || '').match(/production\/(\d+)/) || [])[1];
+  if (!id) return null;
+  const hit = vividCache.get(id);
+  if (hit && Date.now() - hit.at < 5 * 60e3) return hit.tickets;
+  const r = await fetch('https://www.vividseats.com/hermes/api/v1/listings?productionId=' + id + '&currency=USD', { credentials: 'include', cache: 'no-store' });
+  if (!r.ok) throw new Error('vivid ' + r.status);
+  const j = await r.json();
+  const tickets = (j.tickets || []).map((t) => ({ s: t.s, p: Number(t.p), q: Number(t.q) })).filter((t) => t.p > 0);
+  vividCache.set(id, { at: Date.now(), tickets });
+  return tickets;
+}
+async function vividCheck(c) {
+  try {
+    const t = await vividTickets(c.vivid_url);
+    if (!t) return { id: c.id, ok: false };
+    const lvl = secLevel(c.section), sn = secNum(c.section);
+    const same = t.filter((x) => secLevel(x.s) === lvl).map((x) => x.p);
+    const sec = t.filter((x) => sn != null && secNum(x.s) === sn).map((x) => x.p);
+    return { id: c.id, ok: true, n: t.length, level_floor: same.length ? Math.min(...same) : null, sec_floor: sec.length ? Math.min(...sec) : null };
+  } catch (e) { return { id: c.id, ok: false }; }
+}
+async function lcSync() {
+  if (lcBusy) return;
+  lcBusy = true;
+  try {
+    const { lcLastTs = 0 } = await chrome.storage.local.get('lcLastTs');
+    const since = lcLastTs || Date.now() / 1000 - 15 * 60; // first run: last 15 minutes
+    const meta = await lcMeta();
+    let items = [], url = '/api/restocks?limit=50';
+    for (let page = 0; page < 4; page++) {
+      const d = await lcJson(url);
+      const rs = d.restocks || [];
+      items.push(...rs.filter((x) => x.ts > since));
+      if (!rs.length || rs[rs.length - 1].ts <= since || !d.next) break;
+      url = '/api/restocks?limit=50&before_ts=' + d.next.ts;
+    }
+    const rows = items.filter((x) => (x.type || 'restock') === 'restock' && (x.seats || []).length).map((x) => lcRow(x, meta)).filter((r) => r.price);
+    if (items.length) await chrome.storage.local.set({ lcLastTs: Math.max(...items.map((x) => x.ts)) });
+    await chrome.storage.local.set({ lcStatus: { ok: true, at: Date.now(), seen: items.length } });
+    if (!rows.length) return;
+    const res = await rpc('ingest_lc_with_key', { p_rows: rows });
+    const checks = (res && res.check) || [];
+    if (!checks.length) return;
+    const out = [];
+    for (const c of checks) out.push(await vividCheck(c)); // one at a time, to be gentle with Vivid
+    await rpc('lc_vivid_with_key', { p_rows: out });
+  } catch (e) {
+    await chrome.storage.local.set({ lcStatus: { ok: false, at: Date.now(), error: e.message } });
+  } finally { lcBusy = false; }
+}
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') lcSync(); });
+const scheduleLc = () => chrome.alarms.create('lc', { delayInMinutes: 0.5, periodInMinutes: 1 });
+chrome.runtime.onInstalled.addListener(scheduleLc);
+chrome.runtime.onStartup.addListener(scheduleLc);
+handlers.lcSync = async () => { await lcSync(); const { lcStatus } = await chrome.storage.local.get('lcStatus'); return { result: lcStatus }; };
