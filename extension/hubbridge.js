@@ -6,3 +6,5 @@ window.addEventListener('message', (e) => {
     window.postMessage({ type: 'hub-sheet-sync-result', res: res || { ok: false, error: chrome.runtime.lastError?.message || 'No answer' } }, location.origin);
   });
 });
+// live Lion Checker items, handed to the open hub page the moment the extension sees them
+chrome.runtime.onMessage.addListener((m) => { if (m && m.type === 'lcfRows') window.postMessage({ type: 'lcf-rows', rows: m.rows }, location.origin); });

@@ -6,14 +6,16 @@ import { loadPrefs, savePrefs } from "./layout.js";
 
 const NY = "America/New_York";
 const SITE = { ticketmaster: "Ticketmaster", seatgeek: "SeatGeek", axs: "AXS" };
-const CHIP = { restock: "Restock", new_seats: "New seats", new_section: "New section", map_update: "Map update", low_stock: "Low stock", price_drop: "Price drop", price_increase: "Price increase", price_mixed: "Price change" };
-const REC = "event_id,ts,rec,tags,updated_at", PAGE = 40, MAX = 1500;
+const CHIP = { restock: "Restock", new_seats: "New seats", new_section: "New section", map_update: "Map update", low_stock: "Low stock", new_load: "New load", price_drop: "Price drop", price_increase: "Price increase", price_mixed: "Price change" };
+const REC = "event_id,ts,rec,tags,updated_at", PAGE = 40, MAX = 6000;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem("lcf-" + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("lcf-" + k, JSON.stringify(v)); } catch {} } };
-const UI = { tab: "all", q: "", site: "", size: 0, layout: store.get("layout", "comfortable"), sound: store.get("sound", "off"), readTs: store.get("read", 0) };
+const UI = { tab: "all", q: "", site: "", size: 0, kind: "", layout: store.get("layout", "comfortable"), sound: store.get("sound", "off"), readTs: store.get("read", 0) };
 const readOne = new Set();
 
 const keyOf = (x) => `${x.event_id}|${Math.round(x.ts * 1000)}`;
-const usd = (c) => fmtMoney(c / 100, true);
+const CA = new Set(["AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"]); // shows in Canada are priced in Canadian dollars
+const usd = (c, st) => (CA.has(st) ? "CA" : "") + fmtMoney(c / 100, true);
+const stamp = (iso) => new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: NY });
 const pct = (v) => (v == null ? "—" : `${Math.round(v)}%`);
 const isPrice = (r) => /^price_/.test(r.k);
 const todayNY = () => new Date().toLocaleDateString("en-CA", { timeZone: NY });
@@ -116,20 +118,21 @@ function vividTag(tag, price) {
   if (hrs > 24) return h("span", { class: "lcf-tag old", title: "Vivid price is too old to trust" }, v, ` stale · ${Math.round(hrs)}h`);
   const diff = price > 0 ? Number(tag.min) - price / 100 : null;
   return h("span", { class: "lcf-tag", title: `Cheapest on Vivid near here${tag.n ? ` (${tag.n} listed)` : ""}${tag.min_fees ? `, ${fmtMoney(tag.min_fees)} with fees` : ""}` }, v, ` ${fmtMoney(tag.min)}`,
-    diff != null ? h("b", { class: diff >= 0 ? "up" : "down", text: ` ${diff >= 0 ? "+" : "−"}${fmtMoney(Math.abs(diff))}` }) : null);
+    diff != null ? h("b", { class: diff >= 0 ? "up" : "down", text: ` ${diff >= 0 ? "+" : "−"}${fmtMoney(Math.abs(diff))}` }) : null, hrs > 8 ? h("span", { class: "lcf-old", text: ` ${Math.round(hrs)}h old` }) : null);
 }
-function priceBit(p, o) {
+function priceBit(p, o, st) {
   if (o != null && p != null && o !== p) {
     const d = o ? Math.round(((p - o) / o) * 100) : 0, dn = p < o;
-    return [h("s", { text: usd(o) }), " → ", h("b", { class: dn ? "up" : "down", text: usd(p) }), h("span", { class: `lcf-pc ${dn ? "up" : "down"}`, text: ` ${dn ? "↓" : "↑"}${d > 0 ? "+" : ""}${d}%` })];
+    return [h("s", { text: usd(o, st) }), " → ", h("b", { class: dn ? "up" : "down", text: usd(p, st) }), h("span", { class: `lcf-pc ${dn ? "up" : "down"}`, text: ` ${dn ? "↓" : "↑"}${d > 0 ? "+" : ""}${d}%` })];
   }
-  return p > 0 ? [h("b", { text: usd(p) })] : [];
+  return p > 0 ? [h("b", { text: usd(p, st) })] : [];
 }
 // Lion Checker keys each Vivid price by the first seat of a run; a line split off that run uses the same price
 const tagFor = (x, l) => { const t = x.tags || {}; if (!l.raw || t[l.raw]) return t[l.raw]; const row = l.raw.slice(0, l.raw.lastIndexOf(":") + 1), k = Object.keys(t).find((q) => q.startsWith(row)); return k && t[k]; };
 const tix = (n) => h("b", { text: `(${fmtInt(n)} ticket${n === 1 ? "" : "s"})` });
 function seatLine(l, x, names) {
-  const seats = l.n > 1 ? `Seats ${l.a}–${l.z}` : `Seat ${l.a}`, pr = priceBit(l.p, l.o);
+  if (l.a == null) return h("div", { class: "lcf-seat" }, h("b", { text: `Section ${(names && names[l.s]) || l.s}` }), l.x ? h("span", { class: "down", text: " · removed" }) : x.rec.k === "new_section" ? h("span", { class: "up", text: " · new" }) : "");
+  const seats = l.n > 1 ? `Seats ${l.a}–${l.z}` : `Seat ${l.a}`, pr = priceBit(l.p, l.o, x.rec.st);
   return h("div", { class: "lcf-seat" }, h("b", { text: `Section ${(names && names[l.s]) || l.s}` }), l.r ? ` · Row ${l.r}` : "", ` · ${seats} `, tix(l.n), pr.length ? " · " : "", pr, " ", vividTag(tagFor(x, l), l.p));
 }
 function verdictOf(pick, drop) {
@@ -147,9 +150,11 @@ function card(x, ctx) {
   const lines = h("div", {}), unread = x.ts > UI.readTs && !readOne.has(key);
   const names = () => { const m = evMap.get(x.event_id), b = m && bodies.get(m.hash); return b && b.names; };
   const fill = () => {
-    const all = [...(g ? [h("div", { class: "lcf-seat" }, h("b", { text: g.s || "General Admission" }), " ", g.n ? tix(g.n) : "", g.p ? " · " : "", priceBit(g.p, g.o), " ", vividTag((x.tags || {}).GA, g.p))] : []), ...(r.ln || []).map((l) => seatLine(l, x, names()))];
-    const extra = all.length - 2 + (r.more || 0);
-    lines.replaceChildren(...(open ? all : all.slice(0, 2)), ...(extra > 0 && !open ? [h("button", { type: "button", class: "lcf-more", onclick: toggle, text: `+${extra} more` })] : []),
+    const all = [...(g ? [h("div", { class: "lcf-seat" }, h("b", { text: g.s || "General Admission" }), " ", g.n ? tix(g.n) : "", g.p ? " · " : "", priceBit(g.p, g.o, r.st), " ", vividTag((x.tags || {}).GA, g.p))] : []), ...(r.ln || []).map((l) => seatLine(l, x, names()))];
+    
+    if (r.k === "low_stock" && r.sl) all.unshift(h("div", { class: "lcf-seat" }, h("b", { text: `${fmtInt(r.sl.count)} left` }), r.sl.prev != null ? ` · was ${fmtInt(r.sl.prev)}` : "", r.sl.threshold != null ? ` · alert at ${fmtInt(r.sl.threshold)}` : ""));
+    if (r.k === "new_load") all.unshift(h("div", { class: "lcf-seat", text: [r.ps ? `${r.pn || "Presale"}: ${stamp(r.ps)} ET` : "", r.os ? `On sale: ${stamp(r.os)} ET` : ""].filter(Boolean).join(" · ") || "On-sale time not announced yet" }));
+    lines.replaceChildren(...(open ? all : all.slice(0, 2)), ...((all.length - 2 + (r.more || 0)) > 0 && !open ? [h("button", { type: "button", class: "lcf-more", onclick: toggle, text: `View all ${fmtInt(all.length + (r.more || 0))} groups` })] : []),
       ...(open ? [h("div", { class: "lcf-sub", text: [r.av != null ? `${fmtInt(r.av)} seats available right now` : "", r.tk ? `${fmtInt(r.tk)} just taken` : "", `dropped ${new Date(x.ts * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: NY })} ET`].filter(Boolean).join(" · ") })] : []));
   };
   const toggle = () => { open = !open; det.textContent = open ? "Less ‹" : "Details ›"; fill(); };
@@ -162,8 +167,9 @@ function card(x, ctx) {
     h("div", { class: "lcf-main" },
       h("div", { class: "lcf-title", text: r.l || "Event" }),
       h("div", { class: "lcf-tags" },
-        pm ? h("span", { class: "lcf-kind", text: `~${fmtInt((r.ln || []).reduce((t, l) => t + l.n, 0) || 1)} repriced` }) : n ? h("span", { class: "lcf-badge" }, h("b", { text: fmtInt(n) }), ` ticket${n === 1 ? "" : "s"}`) : null,
-        r.dl ? h("span", { class: "lcf-deal", text: `💸 ${fmtInt(r.dl.n)} deal${r.dl.n === 1 ? "" : "s"} · ${usd(r.dl.u)} under Vivid` }) : null,
+        pm ? h("span", { class: "lcf-kind", text: `~${fmtInt((r.ln || []).reduce((t, l) => t + l.n, 0) || 1)} repriced` }) : n && r.k !== "low_stock" && r.k !== "map_update" && r.k !== "new_section" ? h("span", { class: "lcf-badge" }, h("b", { text: fmtInt(n) }), ` ticket${n === 1 ? "" : "s"}`) : null,
+        r.k === "new_section" && r.rel ? h("span", { class: "lcf-kind", text: `🆕 ${fmtInt(r.rel)} new section${r.rel === 1 ? "" : "s"}` }) : null, r.k === "map_update" && r.tk ? h("span", { class: "lcf-kind", text: `−${fmtInt(r.tk)} seats` }) : null,
+        r.dl ? h("span", { class: "lcf-deal", text: `💸 ${fmtInt(r.dl.n)} deal${r.dl.n === 1 ? "" : "s"} · ${usd(r.dl.u, r.st)} under Vivid` }) : null,
         h("span", { class: `lcf-kind c-${r.k}`, text: CHIP[r.k] || "Restock" }),
         h("a", { class: "lcf-ib", href: `#p/sales/find/${encodeURIComponent(art)}`, title: "See your past sales", "aria-label": `Your past sales of ${art}` }, icon(MAG, 16)), heart,
         v ? h("span", { class: `pill ${v[0]}`, text: v[1] }) : null),
@@ -173,7 +179,7 @@ function card(x, ctx) {
         h("div", { class: "lcf-row" },
           r.buy ? h("a", { class: "lcf-site", href: r.buy, target: "_blank", rel: "noopener noreferrer", text: SITE[r.src] || r.src }) : h("span", { class: "lcf-site", text: SITE[r.src] || r.src || "" }),
           types.length ? h("span", { class: "lcf-offer", text: `· ${types.slice(0, 2).join(", ")}${types.length > 2 ? ` +${types.length - 2}` : ""}` }) : null, det,
-          h("span", { class: "lcf-t" }, h("span", { class: "lcf-ago", "data-ts": x.ts, text: ago(x.ts) }), un)),
+          h("span", { class: "lcf-t" }, h("span", { text: `${new Date(x.ts * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: NY })} ET ·` }), h("span", { class: "lcf-ago", "data-ts": x.ts, text: ago(x.ts) }), un)),
         lines, hist ? h("div", { class: "lcf-sub", text: hist }) : null, ctx.foot ? ctx.foot(x) : null)),
     mapBox(x),
     h("div", { class: "lcf-side" }, mk(r.sh, "mk-stub", "S", "StubHub"), mk(r.vv, "mk-vivid", "V", "Vivid Seats"), mk(r.sk, "mk-sg", "S", "SeatGeek")));
@@ -201,29 +207,58 @@ export async function renderDrops(root) {
   };
 
   const list = h("div", { class: "lcf-list" }), status = h("span", { class: "lcf-live" }), tabs = h("div", { class: "lcf-tabs", role: "tablist" });
-  const more = h("button", { type: "button", class: "lcf-btn lcf-morebtn", onclick: () => { shown += PAGE; paint(); } }, "Show more");
+  const more = h("button", { type: "button", class: "lcf-btn lcf-morebtn", onclick: () => showMore() }, "Load older");
   const sel = (label, val, opts, fn) => h("label", { class: "lcf-lab" }, label, h("select", { onchange: (e) => fn(e.target.value) }, opts.map(([v, t]) => h("option", { value: v, selected: v === String(val), text: t }))));
   root.replaceChildren(h("section", { class: `lcf ${UI.layout}` },
     tabs,
     h("div", { class: "lcf-bar" },
-      h("input", { type: "search", placeholder: "Search feed by event, venue, city or section…", "aria-label": "Search the feed", value: UI.q, oninput: (e) => { UI.q = e.target.value.toLowerCase().trim(); shown = PAGE; paint(); } }),
+      h("input", { type: "search", placeholder: "Search feed by event, venue, city or section…", "aria-label": "Search the feed", value: UI.q, oninput: (e) => { UI.q = e.target.value.toLowerCase().trim(); shown = PAGE; paint(); clearTimeout(qT); qT = setTimeout(() => older(true), 350); } }),
       sel("Layout", UI.layout, [["comfortable", "Comfortable"], ["compact", "Compact"]], (v) => { UI.layout = v; store.set("layout", v); root.firstChild.className = `lcf ${v}`; }),
-      sel("Site", UI.site, [["", "All sites"], ["ticketmaster", "Ticketmaster"], ["seatgeek", "SeatGeek"], ["axs", "AXS"]], (v) => { UI.site = v; shown = PAGE; paint(); }),
-      sel("Tickets", UI.size, [["0", "Any"], ["2", "2+"], ["4", "4+"], ["10", "10+"]], (v) => { UI.size = Number(v); shown = PAGE; paint(); }),
+      sel("Site", UI.site, [["", "All sites"], ["ticketmaster", "Ticketmaster"], ["seatgeek", "SeatGeek"], ["axs", "AXS"]], (v) => { UI.site = v; shown = PAGE; paint(); older(true); }),
+      sel("Tickets", UI.size, [["0", "Any"], ["2", "2+"], ["4", "4+"], ["10", "10+"]], (v) => { UI.size = Number(v); shown = PAGE; paint(); older(true); }),
+      sel("Show", UI.kind, [["", "Everything"], ["restock", "Restocks"], ["price", "Price changes"], ["new", "New seats and sections"], ["new_load", "New loads"], ["map_update", "Map updates"]], (v) => { UI.kind = v; shown = PAGE; paint(); older(true); }),
       sel("Sound", UI.sound, [["off", "Off"], ["all", "Every drop"], ["buys", "Worth a look only"]], (v) => { UI.sound = v; store.set("sound", v); if (v !== "off") chime(); }),
       h("button", { type: "button", class: "lcf-btn", onclick: () => { UI.readTs = Date.now() / 1000; store.set("read", UI.readTs); cards.clear(); paint(); } }, "Mark all read"), status),
     list, more));
 
+  // same tabs and rules as Lion Checker: All holds every type except stock alerts, which live on Stock Monitor
+  const live4 = (x) => x.rec.k !== "low_stock";
   const inTab = {
-    all: (x) => x.rec.k !== "map_update", wish: (x) => ctx.wished(x.rec.ar || x.rec.l), music: (x) => x.rec.k !== "map_update" && /music|concert/i.test(x.rec.sg || ""),
-    sports: (x) => x.rec.k !== "map_update" && /sport/i.test(x.rec.sg || ""), price: (x) => isPrice(x.rec), map: (x) => x.rec.k === "map_update"
+    all: live4, wish: (x) => ctx.wished(x.rec.ar || x.rec.l), // Concerts = everything that isn't sports (theater and comedy too); an unknown type shows in both
+    music: (x) => live4(x) && x.rec.k !== "new_load" && x.rec.sg !== "Sports", sports: (x) => live4(x) && x.rec.k !== "new_load" && (!x.rec.sg || x.rec.sg === "Sports"),
+    presale: (x) => live4(x) && x.rec.pr === true, stock: (x) => x.rec.k === "low_stock", map: (x) => x.rec.k === "map_update" || x.rec.k === "new_section", added: (x) => x.rec.k === "new_load"
   };
-  const TABS = [["all", "All"], ["picks", "Worth a look"], ["wish", "Wishlist"], ["music", "Concerts"], ["sports", "Sports"], ["price", "Price changes"], ["map", "Map Updates"]];
+  const TABS = [["all", "All"], ["picks", "Worth a look"], ["wish", "Wishlist"], ["music", "Concerts"], ["sports", "Sports"], ["presale", "Presales"], ["stock", "Stock Monitor"], ["map", "Map Updates"], ["added", "Added Shows"]];
+  if (!TABS.some(([k]) => k === UI.tab)) UI.tab = "all";
+  const inKind = (r) => !UI.kind || (UI.kind === "price" ? isPrice(r) : UI.kind === "new" ? r.k === "new_seats" || r.k === "new_section" : r.k === UI.kind);
+  // older items for the open tab, from the hub's saved history
+  let qT = null, olderBusy = false, olderAgain = false; const done = new Set();
+  const viewKey = () => [UI.tab, UI.kind, UI.site, UI.size, UI.q].join("|");
+  async function older(first) {
+    if (UI.tab === "picks" || UI.tab === "wish" || dead) return;
+    if (olderBusy) { olderAgain = true; return; }
+    const vk = viewKey(), have = sorted.filter(inTab[UI.tab]).filter(match);
+    if (done.has(vk) || (first && have.length >= PAGE)) return;
+    olderBusy = true; more.textContent = "Loading…";
+    let q = sb.from("lc_feed").select(REC), k = "rec->>k";
+    q = UI.tab === "stock" ? q.eq(k, "low_stock") : UI.tab === "map" ? q.in(k, ["map_update", "new_section"]) : UI.tab === "added" ? q.eq(k, "new_load") : q.neq(k, "low_stock");
+    if (UI.tab === "music") q = q.neq(k, "new_load").or("rec->>sg.neq.Sports,rec->>sg.is.null"); if (UI.tab === "sports") q = q.neq(k, "new_load").or("rec->>sg.eq.Sports,rec->>sg.is.null"); if (UI.tab === "presale") q = q.eq("rec->>pr", "true");
+    if (UI.kind) q = UI.kind === "price" ? q.like(k, "price%") : UI.kind === "new" ? q.in(k, ["new_seats", "new_section"]) : q.eq(k, UI.kind);
+    if (UI.site) q = q.eq("rec->>src", UI.site);
+    const term = UI.q.replace(/[^\p{L}\p{N} '-]/gu, " ").trim();
+    if (term) q = q.or(["l", "ar", "v", "c"].map((f) => `rec->>${f}.ilike."%${term}%"`).join(","));
+    if (have.length && !first) q = q.lt("ts", have[have.length - 1].ts);
+    try { const { data, error } = await q.order("ts", { ascending: false }).limit(100); if (!error) { data.forEach((r) => take(r)); if (data.length < 100) done.add(vk); } } catch {}
+    olderBusy = false; more.textContent = "Load older"; paint();
+    if (olderAgain) { olderAgain = false; older(true); }
+  }
+  async function showMore() { shown += PAGE; paint(); const n = sorted.filter(inTab[UI.tab] || (() => false)).filter(match).length; if (n < shown) await older(); }
   const qty = (r) => r.rel || (r.ga && r.ga.n) || (r.ln || []).reduce((t, l) => t + l.n, 0);
   const match = (x) => {
     const r = x.rec;
     if (UI.site && r.src !== UI.site) return false;
     if (UI.size && qty(r) < UI.size) return false;
+    if (!inKind(r)) return false;
     return !UI.q || `${r.l} ${r.ar || ""} ${r.v || ""} ${r.c || ""} ${r.st || ""} ${x.event_id} ${(r.secs || []).join(" ")}`.toLowerCase().includes(UI.q);
   };
   const isUnread = (x) => x.ts > UI.readTs && !readOne.has(keyOf(x));
@@ -250,7 +285,7 @@ export async function renderDrops(root) {
   function tabsPaint() {
     tabs.replaceChildren(...TABS.map(([k, t]) => {
       const n = k === "picks" ? new Set([...picks.values(), ...phantom].map((p) => p.id)).size : sorted.reduce((c, x) => c + (inTab[k](x) && isUnread(x) ? 1 : 0), 0);
-      return h("button", { type: "button", role: "tab", "aria-selected": String(UI.tab === k), class: UI.tab === k ? "on" : "", onclick: () => { UI.tab = k; shown = PAGE; cards.clear(); paint(); } }, t, n ? h("span", { class: "n", text: n > 50 && k !== "picks" ? "50+" : fmtInt(n) }) : null);
+      return h("button", { type: "button", role: "tab", "aria-selected": String(UI.tab === k), class: UI.tab === k ? "on" : "", onclick: () => { UI.tab = k; shown = PAGE; cards.clear(); paint(); older(true); } }, t, n ? h("span", { class: "n", text: n > 50 && k !== "picks" ? "50+" : fmtInt(n) }) : null);
     }));
   }
   function paint() {
@@ -263,17 +298,21 @@ export async function renderDrops(root) {
     const keep = new Set(els); [...list.children].forEach((c) => { if (!keep.has(c)) c.remove(); });
     els.forEach((el, i) => { if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null); });
     if (!els.length) list.replaceChildren(h("p", { class: "muted lcf-none", text: UI.q || UI.site || UI.size ? "Nothing in the feed matches those filters." : UI.tab === "picks" ? "No drops worth a look in the last 3 days." : UI.tab === "wish" ? "Tap the heart on a drop to follow that artist or team here." : "Nothing here yet. The feed needs Chrome open on your computer and signed in to Lion Checker." }));
-    more.hidden = items.length <= shown;
+    more.hidden = items.length <= shown && (UI.tab === "picks" || UI.tab === "wish" || done.has(viewKey()));
     tabsPaint();
   }
-  const soon = () => { if (!pend) { pend = true; setTimeout(() => { pend = false; paint(); }, 60); } };
+  const soon = () => { if (!pend) { pend = true; setTimeout(() => { pend = false; paint(); }, 16); } };
   function take(row, isNew) {
     if (!row || !row.rec || typeof row.ts !== "number") return;
-    const k = keyOf(row), had = feed.has(k);
-    if (had && feed.get(k).updated_at === row.updated_at) return;
-    feed.set(k, row); cards.delete(k);
-    if (row.updated_at > newest) newest = row.updated_at;
-    if (!had && isNew && UI.sound === "all" && row.rec.k !== "map_update" && Date.now() / 1000 - row.ts < 120) chime();
+    const k = keyOf(row), old = feed.get(k), at = row.updated_at || "";
+    if (at > newest) newest = at;
+    if (old && at && old.updated_at === at) return;
+    // the same drop arrives twice (straight from the extension, then from the database): redraw only if something was filled in
+    const same = old && old.rec.v === row.rec.v && old.rec.d === row.rec.d && Object.keys(row.tags || {}).join() === Object.keys(old.tags || {}).join();
+    if (old && !row.tags) row.tags = old.tags;
+    if (same) { old.updated_at = at || old.updated_at; return; }
+    feed.set(k, row); if (!old || Object.keys(row.tags || {}).join() !== Object.keys(old.tags || {}).join() || old.rec.v !== row.rec.v || old.rec.d !== row.rec.d) cards.delete(k);
+    if (!old && isNew && UI.sound === "all" && row.rec.k !== "map_update" && Date.now() / 1000 - row.ts < 120) chime();
     soon();
   }
   function takePick(p, isNew) {
@@ -287,13 +326,13 @@ export async function renderDrops(root) {
 
   const DROP = "id,event_id,ts,price,vivid_ok,vivid_level_floor,checked_at";
   const [f, d, p] = await Promise.all([
-    sb.from("lc_feed").select(REC).order("ts", { ascending: false }).limit(400),
+    sb.from("lc_feed").select(REC).neq("rec->>k", "low_stock").order("ts", { ascending: false }).limit(300),
     sb.from("lc_drops").select(DROP).gte("ts", new Date(Date.now() - 72 * 3600e3).toISOString()).eq("candidate", true).order("ts", { ascending: false }).limit(1000),
     sb.from("drop_picks").select("*").is("dismissed_at", null).gte("pinged_at", new Date(Date.now() - 72 * 3600e3).toISOString()).order("pinged_at", { ascending: false }).limit(300),
   ]);
   if (f.error) throw f.error;
   (d.data || []).forEach(takeDrop); (f.data || []).forEach((r) => take(r)); (p.data || []).forEach((r) => takePick(r));
-  paint();
+  paint(); older(true);
 
   // live: pushed by the database the moment an item is saved, with a quick re-check behind it in case the connection drops
   const ch = sb.channel(`lcf-${Date.now()}`)
@@ -301,6 +340,12 @@ export async function renderDrops(root) {
     .on("postgres_changes", { event: "*", schema: "public", table: "lc_drops" }, (e) => e.new && e.new.id && takeDrop(e.new))
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "drop_picks" }, (e) => takePick(e.new, true))
     .subscribe((s) => { live = s === "SUBSCRIBED"; if (live) catchUp(); });
+  // with the extension in this browser, items come straight from it (no database trip)
+  const direct = (e) => {
+    if (e.source !== window || e.origin !== location.origin || !e.data || e.data.type !== "lcf-rows" || !Array.isArray(e.data.rows)) return;
+    for (const r of e.data.rows) { if (r.rec) take({ tags: null, updated_at: "", ...r }, true); else { const o = feed.get(keyOf(r)); if (o && r.tags) take({ ...o, tags: r.tags, updated_at: "" }, true); } }
+  };
+  addEventListener("message", direct);
   let busy = false, last = 0;
   async function catchUp() {
     if (busy || dead || !newest) return;
@@ -308,6 +353,8 @@ export async function renderDrops(root) {
     try { const { data } = await sb.from("lc_feed").select(REC).gt("updated_at", newest).order("updated_at").limit(500); (data || []).forEach((r) => take(r, true)); } catch {}
     busy = false;
   }
+  const auto = typeof IntersectionObserver === "function" ? new IntersectionObserver((es) => { if (es[0].isIntersecting && !more.hidden && !olderBusy) showMore(); }, { rootMargin: "600px" }) : null;
+  auto?.observe(more);
   const vis = () => { if (document.visibilityState === "visible") catchUp(); };
   document.addEventListener("visibilitychange", vis);
   timer = setInterval(() => {
@@ -318,5 +365,5 @@ export async function renderDrops(root) {
     status.className = `lcf-live ${quiet || !live ? "off" : "on"}`;
     if (Date.now() - last > (live ? 15000 : 4000)) catchUp();
   }, 1000);
-  return () => { dead = true; clearInterval(timer); document.removeEventListener("visibilitychange", vis); sb.removeChannel(ch); };
+  return () => { dead = true; clearInterval(timer); document.removeEventListener("visibilitychange", vis); removeEventListener("message", direct); auto?.disconnect(); sb.removeChannel(ch); };
 }
