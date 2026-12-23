@@ -467,6 +467,41 @@ chrome.runtime.onInstalled.addListener(scheduleLc);
 chrome.runtime.onStartup.addListener(scheduleLc);
 handlers.lcSync = async () => { await lcSync(); const { lcStatus } = await chrome.storage.local.get('lcStatus'); return { result: lcStatus }; };
 
+/* ---------- market checks (DataIQ + TicketMetric, through Lion Checker's sales lookup) ----------
+   The hub decides if a search may happen at all (daily cap, one at a time, spaced out, answers reused for a day).
+   Each one is a single search on each service, never retried. If either turns us away, everything stops for 24 hours. */
+const r2 = (v) => (v == null || !Number.isFinite(+v) ? null : Math.round(+v * 100) / 100);
+const slimIq = (e) => ({ id: e.tm_id || null, d: e.date, n: e.name, v: e.venue, c: e.city, st: e.state, avg: e.sales_total_qty ? r2(e.atp) : null, sold: e.sales_total_qty, s7: e.sales_qty_7_day, s30: e.sales_qty_30_day, sgg: r2(e.sg_get_in), sgl: e.sg_listings_qty });
+const slimTm = (e) => ({ id: e.tm_event_id || null, d: e.event_date, n: e.name, v: e.venueName, c: e.city, st: e.venueStateCode, avg: r2(e.combined_sold_all_time_avg_price) || null, sold: e.combined_sold_all_time_total_sold, s7: e.combined_sold_7d_total_sold, s30: e.combined_sold_30d_total_sold,
+  shg: r2(e.sh_listing_get_in_price2), shl: e.sh_listing_tickets_count, sgg: r2(e.sg_listing_lowest_price_with_fees), sgl: e.sg_listing_num_tickets, left: e.primaryTicketsCount });
+let marketBusy = false;
+async function marketRun() {
+  if (marketBusy || lcErrs || !lcOkAt) return; // only while Lion Checker is signed in and answering
+  marketBusy = true;
+  try {
+    const job = await rpc('market_take_with_key', {});
+    if (job && job.id) {
+      const errs = []; let pause = false;
+      const ask = async (name, slim) => {
+        if (pause) return null;
+        try {
+          const r = await fetch(LC + '/api/sales_lookup/' + name + '?limit=100&q=' + encodeURIComponent(job.q), { credentials: 'include', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(45000) });
+          if (r.status === 403 || r.status === 429) pause = true;
+          if (!r.ok) throw new Error(r.type === 'opaqueredirect' ? 'Lion Checker needs you to sign in' : 'answered ' + r.status);
+          const j = await r.json(), list = j.results || j.rows;
+          if (!Array.isArray(list)) throw new Error('unexpected answer');
+          return list.slice(0, 100).map(slim);
+        } catch (e) { errs.push(name + ': ' + e.message); return null; }
+      };
+      const iq = await ask('dataiq', slimIq), tm = await ask('ticketmetric', slimTm);
+      await rpc('market_save_with_key', { p_id: job.id, p_dataiq: iq, p_ticketmetric: tm, p_error: errs.join('; ') || null, p_pause: pause });
+    }
+  } catch (e) {}
+  marketBusy = false;
+}
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') marketRun(); });
+handlers.marketNow = async () => { await marketRun(); return {}; };
+
 /* ---------- self-update ----------
    This extension lives in Documents\BusinessHub-Extension. When Claude saves new files there, the extension notices
    (its manifest on disk shows a newer version than the one running), reloads itself and refreshes open Discord tabs. */

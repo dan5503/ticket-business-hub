@@ -3,6 +3,7 @@
 // against your sales and PLT's sales (kept separate) and against what Vivid already has listed.
 import { sb, h, fmtMoney, fmtInt } from "./common.js";
 import { loadPrefs, savePrefs } from "./layout.js";
+import { loadMarket, marketSlot, watchMarket } from "./market.js";
 
 const NY = "America/New_York";
 const SITE = { ticketmaster: "Ticketmaster", seatgeek: "SeatGeek", axs: "AXS" };
@@ -224,7 +225,7 @@ function card(x, ctx) {
           r.buy ? h("a", { class: "lcf-site", href: r.buy, target: "_blank", rel: "noopener noreferrer", text: SITE[r.src] || r.src }) : h("span", { class: "lcf-site", text: SITE[r.src] || r.src || "" }),
           types.length ? h("span", { class: "lcf-offer", text: `· ${types.slice(0, 2).join(", ")}${types.length > 2 ? ` +${types.length - 2}` : ""}` }) : null, det,
           h("span", { class: "lcf-t" }, h("span", { text: `${new Date(x.ts * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: NY })} ET ·` }), h("span", { class: "lcf-ago", "data-ts": x.ts, text: ago(x.ts) }), un)),
-        lines, hist ? h("div", { class: "lcf-sub", text: hist }) : null, ctx.foot ? ctx.foot(x) : null)),
+        lines, hist ? h("div", { class: "lcf-sub", text: hist }) : null, pick ? marketSlot(ctx.market(), { name: art, date: r.d, city: r.c, venue: r.v, eventId: x.event_id }) : null, ctx.foot ? ctx.foot(x) : null)),
     mapBox(x),
     h("div", { class: "lcf-side" }, mk(r.sh, "mk-stub", "S", "StubHub"), mk(r.vv, "mk-vivid", "V", "Vivid Seats"), mk(r.sk, "mk-sg", "S", "SeatGeek")));
   el.addEventListener("click", () => { if (un && un.isConnected) { readOne.add(key); un.remove(); ctx.read(); } });
@@ -243,10 +244,11 @@ function chime() {
 export async function renderDrops(root) {
   const prefs = await loadPrefs(); prefs.lc_wish ||= [];
   const feed = new Map(), cards = new Map(), picks = new Map(), drops = new Map(), dropKey = new Map(); // all by "event|ms"
+  let marketRows = await loadMarket();
   let phantom = [], shown = PAGE, newest = "", dead = false, live = false, timer = null, pend = false;
   const wishKey = (a) => String(a || "").toLowerCase();
   const ctx = {
-    pick: (k) => picks.get(k), drop: (k) => drops.get(k), wished: (a) => prefs.lc_wish.includes(wishKey(a)),
+    market: () => marketRows, pick: (k) => picks.get(k), drop: (k) => drops.get(k), wished: (a) => prefs.lc_wish.includes(wishKey(a)),
     wish(a) { const k = wishKey(a), i = prefs.lc_wish.indexOf(k); i < 0 ? prefs.lc_wish.push(k) : prefs.lc_wish.splice(i, 1); savePrefs(); cards.clear(); paint(); }, read: () => tabsPaint()
   };
 
@@ -390,6 +392,7 @@ export async function renderDrops(root) {
     for (const r of e.data.rows) { if (r.rec) take({ tags: null, updated_at: "", ...r }, true); else { const o = feed.get(keyOf(r)); if (o && r.tags) take({ ...o, tags: r.tags, updated_at: "" }, true); } }
   };
   addEventListener("message", direct);
+  const offMarket = watchMarket(async () => { marketRows = await loadMarket(true); picks.forEach((v, k) => cards.delete(k)); if (UI.tab === "picks") cards.clear(); soon(); });
   let busy = false, last = 0;
   async function catchUp() {
     if (busy || dead || !newest) return;
@@ -409,5 +412,5 @@ export async function renderDrops(root) {
     status.className = `lcf-live ${quiet || !live ? "off" : "on"}`;
     if (Date.now() - last > (live ? 15000 : 4000)) catchUp();
   }, 1000);
-  return () => { dead = true; mapWin?.close(); clearInterval(timer); document.removeEventListener("visibilitychange", vis); removeEventListener("message", direct); auto?.disconnect(); sb.removeChannel(ch); };
+  return () => { dead = true; offMarket(); mapWin?.close(); clearInterval(timer); document.removeEventListener("visibilitychange", vis); removeEventListener("message", direct); auto?.disconnect(); sb.removeChannel(ch); };
 }

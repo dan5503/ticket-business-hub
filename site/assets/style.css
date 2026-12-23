@@ -1070,3 +1070,9 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .sale-tix:hover { background: none; } .sale-tix:hover .num { text-decoration: underline; }
 .sale-dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; margin: 12px 0 0; }
 .sale-dl dt { color: var(--muted); } .sale-dl dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+
+/* ---------- market checks (DataIQ + TicketMetric) ---------- */
+.mk-line { display: flex; flex-wrap: wrap; gap: 3px 12px; margin-top: 5px; font-size: 12.5px; color: var(--text-2); }
+.mk-line .pill { margin-left: 0; }
+.mk-ask { margin-top: 5px; justify-self: start; }
+.mk-form { margin-bottom: 6px; } .mk-form .big-search { margin: 0; }

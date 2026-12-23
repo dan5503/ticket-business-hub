@@ -2,6 +2,7 @@
 import { sb, h, fetchAll, roiTier, ROI_TIERS, fmtMoney, fmtInt, fmtDate, todayISO, loadOrders, seatInfo } from "./common.js";
 import { loadPrefs, arrange } from "./layout.js";
 import { buyScore } from "./learning.js";
+import { loadMarket, marketSlot } from "./market.js";
 
 const NY = "America/New_York";
 const nyDay = new Intl.DateTimeFormat("en-CA", { timeZone: NY, year: "numeric", month: "2-digit", day: "2-digit" });
@@ -261,11 +262,12 @@ export async function renderToday(root) {
   const ORDER = { urgent: 0, loss: 1, slow: 2, nohistory: 3 };
   const st = stale.slice().sort((a, b) => ORDER[a.reason] - ORDER[b.reason] || a.event_date.localeCompare(b.event_date));
   const atRisk = st.reduce((t, s) => t + Number(s.left_cost || 0), 0);
+  const marketRows = await loadMarket();
   blocks.push(card(`Sell soon · ${fmtInt(st.length)} show${st.length === 1 ? "" : "s"} · ${fmtMoney(atRisk, true)} at cost`, "#inventory", st.length ? h("ul", { class: "today-list" }, st.slice(0, 8).map((s) => {
     const [pt, pc] = PILL[s.reason] || ["", ""];
     const price = [s.breakeven_per ? `break-even ${fmtMoney(s.breakeven_per)}/tix` : "", s.recent_per ? `recent sales ${fmtMoney(s.recent_per)}/tix` : ""].filter(Boolean).join(" · ");
     return h("li", {}, h("a", { href: `#inventory/find/${encodeURIComponent(s.artist)}` }, h("span", { class: `pill ${pc}`, text: pt }), " ", h("b", { text: s.artist }), ` · ${fmtInt(s.left_qty)} tix · ${fmtDate(s.event_date)}`),
-      h("span", { class: "sub", text: [WHY[s.reason]?.(s), price, s.venue].filter(Boolean).join(" · ") }));
+      h("span", { class: "sub", text: [WHY[s.reason]?.(s), price, s.venue].filter(Boolean).join(" · ") }), marketSlot(marketRows, { name: s.artist, date: s.event_date, venue: s.venue }));
   })) : h("p", { class: "muted", text: "Nothing needs a push. Every show in the next 3 weeks is selling on pace." })));
 
   // ---------- worth a look: Spotify moves for artists you hold ----------
