@@ -467,40 +467,137 @@ chrome.runtime.onInstalled.addListener(scheduleLc);
 chrome.runtime.onStartup.addListener(scheduleLc);
 handlers.lcSync = async () => { await lcSync(); const { lcStatus } = await chrome.storage.local.get('lcStatus'); return { result: lcStatus }; };
 
-/* ---------- market checks (DataIQ + TicketMetric, through Lion Checker's sales lookup) ----------
-   The hub decides if a search may happen at all (daily cap, one at a time, spaced out, answers reused for a day).
-   Each one is a single search on each service, never retried. If either turns us away, everything stops for 24 hours. */
-const r2 = (v) => (v == null || !Number.isFinite(+v) ? null : Math.round(+v * 100) / 100);
-const slimIq = (e) => ({ id: e.tm_id || null, d: e.date, n: e.name, v: e.venue, c: e.city, st: e.state, avg: e.sales_total_qty ? r2(e.atp) : null, sold: e.sales_total_qty, s7: e.sales_qty_7_day, s30: e.sales_qty_30_day, sgg: r2(e.sg_get_in), sgl: e.sg_listings_qty });
-const slimTm = (e) => ({ id: e.tm_event_id || null, d: e.event_date, n: e.name, v: e.venueName, c: e.city, st: e.venueStateCode, avg: r2(e.combined_sold_all_time_avg_price) || null, sold: e.combined_sold_all_time_total_sold, s7: e.combined_sold_7d_total_sold, s30: e.combined_sold_30d_total_sold,
-  shg: r2(e.sh_listing_get_in_price2), shl: e.sh_listing_tickets_count, sgg: r2(e.sg_listing_lowest_price_with_fees), sgl: e.sg_listing_num_tickets, left: e.primaryTicketsCount });
-let marketBusy = false;
+/* ---------- DataPLT (DataIQ, TicketMetric, Shows On Sale, Presale Sheet, Presale Calls) ----------
+   The hub's database decides if anything may be asked at all (daily caps, spacing, reuse). Artist lookups go through
+   Lion Checker's sales lookup; everything else runs inside your own signed-in DataPLT tab, the same way that page asks.
+   Your DataPLT sign-in never leaves that page. If any service turns us away (403/429), it pauses for 24 hours. */
+const DP = 'https://dataiq.primelioninc.com';
+const IQ_KEEP = ['id', 'tm_id', 'date', 'name', 'venue', 'city', 'state', 'atp', 'pre_sale', 'pub_sale', 'venue_max_capacity', 'sales_total_qty', 'sales_total_sales', 'sales_qty_CD', 'sales_qty_3_day', 'sales_qty_7_day', 'sales_qty_14_day', 'sales_qty_30_day',
+  'sales_atp_change_1_day', 'sales_atp_change_7_day', 'sales_atp_change_30_day', 'tn_listings_qty', 'td_listings_qty', 'sg_listings_qty', 'b2b_listings_qty', 'tn_get_in', 'td_get_in', 'sg_get_in', 'b2b_get_in'];
+const TM_KEEP = ['event_id', 'tm_event_id', 'event_date', 'name', 'venueName', 'city', 'venueStateCode', 'capacity', 'primaryTicketsCount', 'primary_sold_percentage', 'tm_price_min', 'tm_price_max', 'resale_tickets_count', 'resale_minimum_price',
+  'combined_sold_24h_total_sold', 'combined_sold_3d_total_sold', 'combined_sold_7d_total_sold', 'combined_sold_7d_avg_price', 'combined_sold_14d_total_sold', 'combined_sold_30d_total_sold', 'combined_sold_all_time_total_sold', 'combined_sold_all_time_total_amount', 'combined_sold_all_time_avg_price',
+  'sh_listing_get_in_price2', 'sh_listing_tickets_count', 'sg_listing_lowest_price_with_fees', 'sg_listing_num_tickets', 'stubhub_url', 'ticketmaster_url', 'seatgeek_url'];
+const slimBy = (keep) => (e) => { const o = {}; for (const k of keep) { const v = e[k]; if (v == null || v === '') continue; o[k] = typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 10000) / 10000 : v; } return o; };
+const slimIq = slimBy(IQ_KEEP), slimTm = slimBy(TM_KEEP);
+
+// a DataPLT tab to ask from: one you have open, or a pinned one on its lightest page that is closed again afterwards
+async function dpTab() {
+  const open = (await chrome.tabs.query({ url: DP + '/*' })).filter((t) => !t.discarded);
+  if (open.length) return { id: open[0].id, ours: false };
+  const t = await chrome.tabs.create({ url: DP + '/presale-calls', active: false, pinned: true });
+  await new Promise((res) => { const f = (id, info) => { if (id === t.id && info.status === 'complete') { chrome.tabs.onUpdated.removeListener(f); res(); } }; chrome.tabs.onUpdated.addListener(f); setTimeout(res, 20000); });
+  await wait(4000); // lets the page renew its own sign-in
+  return { id: t.id, ours: true };
+}
+async function dpAsk(paths) {
+  const tab = await dpTab();
+  try {
+    const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', args: [paths], func: async (list) => {
+      const out = [], nap = (ms) => new Promise((r) => setTimeout(r, ms));
+      const session = () => { try { const k = Object.keys(localStorage).find((x) => /^sb-.*-auth-token$/.test(x)); const s = JSON.parse(localStorage.getItem(k)); return s && s.access_token && (!s.expires_at || s.expires_at * 1000 > Date.now() + 5000) ? s.access_token : null; } catch (e) { return null; } };
+      for (let i = 0; i < list.length; i++) {
+        if (i) await nap(2500);
+        let t = session(); for (let n = 0; !t && n < 5; n++) { await nap(1500); t = session(); }
+        if (!t) { out.push({ err: 'signin' }); break; }
+        try {
+          const r = await fetch(list[i], { headers: { Authorization: 'Bearer ' + t }, signal: AbortSignal.timeout(60000) });
+          out.push({ s: r.status, j: r.ok ? await r.json() : null });
+          if (r.status === 403 || r.status === 429) break;
+        } catch (e) { out.push({ err: String(e.message || e) }); }
+      }
+      return out;
+    } });
+    return (res && res.result) || [];
+  } finally { if (tab.ours) chrome.tabs.remove(tab.id).catch(() => {}); }
+}
+const dpWhy = (r) => (!r ? 'no answer' : r.err === 'signin' ? 'DataPLT needs you to sign in' : r.err || 'answered ' + r.s);
+const dpNo = (rs) => rs.some((r) => r && (r.s === 403 || r.s === 429));
+const qs = (o) => { const u = new URLSearchParams(); for (const [k, v] of Object.entries(o)) { if (v == null || v === '') continue; if (Array.isArray(v)) v.forEach((x) => u.append(k, x)); else u.append(k, v); } return u.toString(); };
+
+let marketBusy = false, dpBusy = false;
 async function marketRun() {
-  if (marketBusy || lcErrs || !lcOkAt) return; // only while Lion Checker is signed in and answering
+  if (marketBusy || dpBusy) return;
   marketBusy = true;
   try {
-    const job = await rpc('market_take_with_key', {});
+    const job = !lcErrs && lcOkAt ? await rpc('market_take_with_key', {}) : null; // only while Lion Checker is signed in and answering
     if (job && job.id) {
-      const errs = []; let pause = false;
-      const ask = async (name, slim) => {
-        if (pause) return null;
-        try {
-          const r = await fetch(LC + '/api/sales_lookup/' + name + '?limit=100&q=' + encodeURIComponent(job.q), { credentials: 'include', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(45000) });
-          if (r.status === 403 || r.status === 429) pause = true;
-          if (!r.ok) throw new Error(r.type === 'opaqueredirect' ? 'Lion Checker needs you to sign in' : 'answered ' + r.status);
-          const j = await r.json(), list = j.results || j.rows;
-          if (!Array.isArray(list)) throw new Error('unexpected answer');
-          return list.slice(0, 100).map(slim);
-        } catch (e) { errs.push(name + ': ' + e.message); return null; }
-      };
-      const iq = await ask('dataiq', slimIq), tm = await ask('ticketmetric', slimTm);
-      await rpc('market_save_with_key', { p_id: job.id, p_dataiq: iq, p_ticketmetric: tm, p_error: errs.join('; ') || null, p_pause: pause });
+      const p = job.params || {}, errs = []; let iq = null, tm = null, extra = null, pause = null;
+      if (job.kind === 'dataiq') {
+        const base = { event_name: p.event, performer: p.performer, venue_name: p.venue, city: p.city, leagues: p.leagues, categories: p.categories, date_from: p.from, date_to: p.to, exclude_parking: !p.parking };
+        const r = await dpAsk(['/api/events?' + qs({ ...base, limit: 100, offset: 0, sort_field: p.sort || 'sales_qty_3_day', sort_direction: 'desc' }), '/api/sales-chart?' + qs({ ...base, lookback: 90 }), '/api/exchanges?' + qs(base)]);
+        if (r[0] && r[0].j && Array.isArray(r[0].j.results)) { iq = r[0].j.results.slice(0, 100).map(slimIq); extra = { count: r[0].j.count ?? null, chart: r[1]?.j?.plot || null, exchanges: r[2]?.j?.plot || null }; } else errs.push('DataIQ: ' + dpWhy(r[0]));
+        if (dpNo(r)) pause = 'dataplt';
+      } else if (job.kind === 'ticketmetric') {
+        const r = await dpAsk(['/api/ticketmetric/events?' + qs({ search: p.event, venue_search: p.venue, categories: p.categories, date_from: p.from, date_to: p.to, sale_start_from: p.sale_from, sale_start_to: p.sale_to, exclude_parking: true, sort: p.sort || 'combined_sold_24h_total_sold', direction: 'desc', limit: 100, offset: 0 })]);
+        if (r[0] && r[0].j && Array.isArray(r[0].j.rows)) { tm = r[0].j.rows.slice(0, 100).map(slimTm); extra = { count: r[0].j.total ?? null, source: r[0].j.source || null }; } else errs.push('TicketMetric: ' + dpWhy(r[0]));
+        if (dpNo(r)) pause = 'dataplt';
+      } else {
+        const ask = async (name, slim) => {
+          if (pause) return null;
+          try {
+            const r = await fetch(LC + '/api/sales_lookup/' + name + '?' + qs({ limit: 100, q: job.q, venue: p.venue }), { credentials: 'include', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(45000) });
+            if (r.status === 403 || r.status === 429) pause = 'all';
+            if (!r.ok) throw new Error(r.type === 'opaqueredirect' ? 'Lion Checker needs you to sign in' : 'answered ' + r.status);
+            const j = await r.json(), list = j.results || j.rows;
+            if (!Array.isArray(list)) throw new Error('unexpected answer');
+            return list.slice(0, 100).map(slim);
+          } catch (e) { errs.push(name + ': ' + e.message); return null; }
+        };
+        iq = await ask('dataiq', slimIq); tm = await ask('ticketmetric', slimTm);
+      }
+      await rpc('market_save2_with_key', { p_id: job.id, p_dataiq: iq, p_ticketmetric: tm, p_extra: extra, p_error: errs.join('; ') || null, p_pause: pause });
     }
   } catch (e) {}
   marketBusy = false;
 }
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') marketRun(); });
+// "12/23/2026, 9:00 AM EST" -> a real time
+const dpTime = (t) => { const d = Date.parse(String(t || '').replace(',', '')); return Number.isFinite(d) ? new Date(d).toISOString() : null; };
+const dpShows = (rows) => (rows || []).map((r) => ({ key: [r.ticket_url || r.event_name + '|' + r.location, r.event_date, r.presale_date_time, r.presale_name].join('\u0001'), pre: dpTime(r.presale_date_time), pub: dpTime(r.public_sale_date_time), row: Object.fromEntries(Object.entries(r).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length))) }));
+// one refresh: the next 7 days of Shows On Sale in a single pull, plus your Presale Sheet and the Presale Calls
+async function dpRun() {
+  if (dpBusy || marketBusy) return;
+  dpBusy = true;
+  try {
+    const job = await rpc('dp_take_with_key', {});
+    if (job && job.id) {
+      const r = await dpAsk(['/api/shows-on-sale/live?date_opt=8&sale_type=6&countries=US&countries=CA', '/api/presale-sheet', '/api/presale-calls/weeks']);
+      const docs = {}; let extraNo = false;
+      if (r[1]?.j?.rows) docs.sheet = { rows: r[1].j.rows };
+      const weeks = r[2]?.j?.weeks;
+      if (Array.isArray(weeks) && weeks.length) {
+        const c = await dpAsk(weeks.slice(0, 2).map((w) => '/api/presale-calls?week=' + encodeURIComponent(w))); extraNo = dpNo(c);
+        docs.calls = { weeks: c.map((x, i) => ({ week: weeks[i], rows: x?.j?.rows || [] })) };
+      }
+      const ok = Array.isArray(r[0]?.j?.rows);
+      await rpc('dp_save_with_key', { p_id: job.id, p_shows: ok ? dpShows(r[0].j.rows) : null, p_docs: docs, p_error: ok ? null : 'Shows On Sale: ' + dpWhy(r[0]), p_pause: dpNo(r) || extraNo });
+    }
+  } catch (e) {}
+  dpBusy = false;
+}
+chrome.alarms.onAlarm.addListener(async (a) => { if (a.name === 'lc') { await marketRun(); dpRun(); } });
 handlers.marketNow = async () => { await marketRun(); return {}; };
+handlers.dpNow = async () => { await dpRun(); return {}; };
+
+// Anything you look at yourself on DataPLT is copied to the hub, so it costs no extra search there.
+const dpSeenParams = (u) => { const g = (k) => u.searchParams.get(k) || undefined, all = (k) => { const v = u.searchParams.getAll(k); return v.length ? v : undefined; }; return { g, all }; };
+handlers.dpSeen = async ({ url, body }) => {
+  const u = new URL(url, DP), { g, all } = dpSeenParams(u), path = u.pathname;
+  if (Number(g('offset') || 0) > 0 || g('exchange') || g('event_id') || g('artist_id') || g('adv')) return {}; // only plain first pages
+  if (path === '/api/shows-on-sale/live' || path === '/api/shows-on-sale') { if (Array.isArray(body.rows)) await rpc('dp_save_with_key', { p_id: null, p_shows: dpShows(body.rows), p_docs: null, p_error: null, p_pause: false }); return {}; }
+  if (path === '/api/presale-sheet') { if (!g('owner') && Array.isArray(body.rows)) await rpc('dp_save_with_key', { p_id: null, p_shows: null, p_docs: { sheet: { rows: body.rows } }, p_error: null, p_pause: false }); return {}; }
+  if (path === '/api/ticketmetric/events') {
+    if (!Array.isArray(body.rows)) return {};
+    const p = { event: g('search'), venue: g('venue_search'), categories: all('categories'), from: g('date_from'), to: g('date_to'), sale_from: g('sale_start_from'), sale_to: g('sale_start_to'), sort: g('sort') };
+    await rpc('market_seen_with_key', { p_kind: 'ticketmetric', p_q: [p.event, p.venue].filter(Boolean).join(' · ') || 'All events', p_params: p, p_dataiq: null, p_ticketmetric: body.rows.slice(0, 100).map(slimTm), p_extra: { count: body.total ?? null, source: body.source || null } });
+    return {};
+  }
+  const p = { event: g('event_name'), performer: g('performer'), venue: g('venue_name'), city: g('city'), leagues: all('leagues'), categories: all('categories'), from: g('date_from'), to: g('date_to'), parking: g('exclude_parking') === 'false' || undefined };
+  const q = [p.event, p.performer, p.venue, p.city].filter(Boolean).join(' · ') || 'All events';
+  if (path === '/api/events') { if (Array.isArray(body.results)) await rpc('market_seen_with_key', { p_kind: 'dataiq', p_q: q, p_params: { ...p }, p_dataiq: body.results.slice(0, 100).map(slimIq), p_ticketmetric: null, p_extra: { count: body.count ?? null } }); }
+  else if (path === '/api/sales-chart' && Array.isArray(body.plot)) await rpc('market_seen_with_key', { p_kind: 'dataiq', p_q: q, p_params: p, p_dataiq: null, p_ticketmetric: null, p_extra: { chart: body.plot.slice(-400) } });
+  else if (path === '/api/exchanges' && Array.isArray(body.plot)) await rpc('market_seen_with_key', { p_kind: 'dataiq', p_q: q, p_params: p, p_dataiq: null, p_ticketmetric: null, p_extra: { exchanges: body.plot } });
+  return {};
+};
 
 /* ---------- self-update ----------
    This extension lives in Documents\BusinessHub-Extension. When Claude saves new files there, the extension notices

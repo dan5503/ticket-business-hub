@@ -203,7 +203,7 @@ export async function renderInventory(root, args = []) {
         const t = teamBy.get(g.name.toLowerCase()), costPer = g.left ? g.cost / g.left : 0;
         const teamCell = t ? h("span", {}, h("span", { class: "pill good", text: `${t.sales} sold` }), h("span", { class: "sub", text: `avg ${fmtMoney(Number(t.avg_sold_per))}/tix · you paid ${fmtMoney(costPer)}` })) : h("span", { class: "muted", text: "Quiet" });
         return h("tr", {},
-          h("td", { class: "strong" }, g.name, h("a", { class: "sub", href: `#market/${encodeURIComponent(searchName(g.name))}`, text: "Market" })), h("td", { class: "r num", text: fmtInt(g.shows.size) }), h("td", { class: "r num strong", text: fmtInt(g.left) }),
+          h("td", { class: "strong" }, g.name, h("a", { class: "sub", href: `#lookup/${encodeURIComponent(searchName(g.name))}`, text: "Market" })), h("td", { class: "r num", text: fmtInt(g.shows.size) }), h("td", { class: "r num strong", text: fmtInt(g.left) }),
           h("td", { class: "r num", text: fmtMoney(g.cost) }),
           h("td", {}, h("div", { class: "mini-bar" }, h("i", { style: { width: `${(g.cost / total) * 100}%` } }))),
           h("td", { class: `r num ${g.expCost ? cl(g.exp) : ""}`, title: g.expCost ? `${sp((g.exp / g.expCost) * 100)} expected ROI` : "No sales history yet", text: g.expCost ? sm(g.exp) : "—" }),

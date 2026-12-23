@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ALLPWST Discord Data",
-  "version": "2.4",
-  "description": "Sends your Discord sales, your inventory Google Sheet and Lion Checker drops to your Business Hub.",
+  "version": "2.5",
+  "description": "Sends your Discord sales, your inventory Google Sheet, Lion Checker drops and DataPLT lists to your Business Hub.",
   "permissions": [
     "storage",
     "scripting",
@@ -16,7 +16,8 @@
     "https://docs.google.com/*",
     "https://*.googleusercontent.com/*",
     "https://lionchecker.primelioninc.com/*",
-    "https://www.vividseats.com/*"
+    "https://www.vividseats.com/*",
+    "https://dataiq.primelioninc.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -37,6 +38,25 @@
       ],
       "js": [
         "hubbridge.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://dataiq.primelioninc.com/*"
+      ],
+      "js": [
+        "dpcapture.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://dataiq.primelioninc.com/*"
+      ],
+      "js": [
+        "dpbridge.js"
       ],
       "run_at": "document_start"
     }

@@ -3,6 +3,7 @@ import { sb, h, fetchAll, roiTier, ROI_TIERS, fmtMoney, fmtInt, fmtDate, todayIS
 import { loadPrefs, arrange } from "./layout.js";
 import { buyScore } from "./learning.js";
 import { loadMarket, marketSlot } from "./market.js";
+import { starredSoon, passwords } from "./dataplt.js";
 
 const NY = "America/New_York";
 const nyDay = new Intl.DateTimeFormat("en-CA", { timeZone: NY, year: "numeric", month: "2-digit", day: "2-digit" });
@@ -262,6 +263,9 @@ export async function renderToday(root) {
   const ORDER = { urgent: 0, loss: 1, slow: 2, nohistory: 3 };
   const st = stale.slice().sort((a, b) => ORDER[a.reason] - ORDER[b.reason] || a.event_date.localeCompare(b.event_date));
   const atRisk = st.reduce((t, s) => t + Number(s.left_cost || 0), 0);
+  const stars = await starredSoon();
+  if (stars.length) blocks.push(card("On sale soon · your starred shows", "#shows", h("ul", { class: "today-list" }, stars.slice(0, 10).map((x) => h("li", {},
+    h("span", {}, /^https:\/\//.test(x.u || "") ? h("a", { href: x.u, target: "_blank", rel: "noopener noreferrer" }, h("b", { text: x.n })) : h("b", { text: x.n }), ` · ${when(x.at)} ET`), h("span", { class: "sub dp" }, x.v || "", x.p ? " · " : "", x.p ? passwords({ presale_password: x.p }) : ""))))));
   const marketRows = await loadMarket();
   blocks.push(card(`Sell soon · ${fmtInt(st.length)} show${st.length === 1 ? "" : "s"} · ${fmtMoney(atRisk, true)} at cost`, "#inventory", st.length ? h("ul", { class: "today-list" }, st.slice(0, 8).map((s) => {
     const [pt, pc] = PILL[s.reason] || ["", ""];
