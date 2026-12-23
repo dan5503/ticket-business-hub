@@ -1,5 +1,5 @@
 // Portfolio: trading-terminal style sales analytics.
-import { sb, h, fetchAll, fmtMoney, fmtInt, fmtPct, fmtDate, monthLabel, todayISO, roiTier } from "./common.js";
+import { sb, h, fetchAll, fmtMoney, fmtInt, fmtPct, fmtDate, monthLabel, todayISO, roiTier, modal, copyText, loadOrders, seatInfo } from "./common.js";
 import { barChart, lineChart, legend } from "./charts.js";
 import { exportCsv } from "./dashboard.js";
 import { loadPrefs, savePrefs, arrange } from "./layout.js";
@@ -137,8 +137,9 @@ async function loadAll() {
   const jobs = [fetchAll(CFG.table, COLS, "created_at")];
   if (CFG.inventory) jobs.push(fetchAll("inventory_outlook", "id,artist,discord_artist,venue,event_date,quantity,remaining_qty,remaining_cost,cost_per,expected_profit,expected_roi,basis", "event_date").catch(() => null),
     fetchAll("plt_artist_7d", "artist,sales,tickets,avg_sold_per,profit,roi,last_sold_at", "artist").catch(() => null));
-  const [rows, inv, team] = await Promise.all(jobs);
-  ALL = rows.map(norm); INV = inv; TEAM = team; loadedAt = Date.now();
+  const [[rows, inv, team], orders] = await Promise.all([Promise.all(jobs), CFG.inventory ? loadOrders() : null]);
+  ALL = rows.map(norm);
+  if (orders) ALL.forEach((r) => { const x = seatInfo(r, orders); if (x) { r.seats = x.seats; r.order = x.order; } }); INV = inv; TEAM = team; loadedAt = Date.now();
 }
 /* your unsold tickets for upcoming shows, grouped by the artist name used on Discord */
 const lc = (v) => (v || "").trim().toLowerCase();
@@ -376,6 +377,22 @@ const seg = (opts, cur, onPick) => h("div", { class: "seg", role: "group" }, opt
 const entityLink = (kind, name) => name ? h("a", { class: "link-like", href: `#${CFG.base}/${kind}/${encodeURIComponent(name)}`, text: name }) : h("span", { class: "muted", text: "—" });
 const empty = (text) => h("p", { class: "muted", text });
 
+// section, row and seats; click for everything the hub knows about the sale
+const tixCell = (r) => h("button", { type: "button", class: "sale-tix", title: "See everything about this sale", onclick: () => saleDetails(r) },
+  h("span", { class: "num", text: `${r.quantity}×` }), h("span", { class: "sub", text: [r.section && `Sec ${r.section}`, r.row_name && `Row ${r.row_name}`].filter(Boolean).join(" · ") }), r.seats ? h("span", { class: "sub", text: r.seats }) : "");
+function saleDetails(r) {
+  const o = r.order || {}, dt = (iso, d) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: NY }) : d ? fmtDate(d) : "");
+  const list = [["Event", o.full_name && lc(o.full_name) !== lc(r.artist) ? o.full_name : ""], ["Show", o.show_text || fmtDate(r.event_date)], ["Venue", [r.venue, r.city].filter(Boolean).join(", ")],
+    ["Tickets", [`${r.quantity}`, r.section && `Section ${r.section}`, r.row_name && `Row ${r.row_name}`, r.seats].filter(Boolean).join(" · ")],
+    ["Sold for", `${money(r.total_sale)} (${money(r.sold_per)} each)`], ["Cost", `${money(r.total_cost)} (${money(r.cost_per)} each)`], ["Profit", h("span", { class: cls(r.profit), text: `${sm(r.profit)} · ${sp(r.roi)} ROI` })],
+    ["Sold", [dt(r.sold_at, r.sold_date), r.marketplace && `on ${r.marketplace}`, r.tts != null && `after ${dur(r.tts)}`].filter(Boolean).join(" · ")],
+    ["Before the show", r.event_date ? (() => { const d = Math.round((Date.parse(r.event_date + "T12:00:00") - Date.parse(r.day + "T12:00:00")) / DAY); return d >= 0 ? `sold ${plural(d, "day")} ahead` : ""; })() : ""],
+    ["Bought", [dt(r.purchased_at, r.purchase_date || o.purchase_date), o.bought_on && `on ${o.bought_on}`, o.card].filter(Boolean).join(" · ")], ["Account", r.account], ["Order #", r.order_number],
+    ["Whole order", o.id ? [`${o.quantity} tickets for ${money(Number(o.total_cost))}`, o.seats_text].filter(Boolean).join("\n") : ""]];
+  modal(r.artist || "Sale", h("dl", { class: "sale-dl" }, list.filter(([, v]) => v && v !== "—").map(([k, v]) => [h("dt", { text: k }), h("dd", {}, v)])),
+    (close) => [r.order_number ? h("button", { type: "button", onclick: () => copyText(r.order_number, "Order number copied") }, "Copy order #") : "", h("span", { class: "spacer" }), h("button", { type: "button", class: "primary", onclick: () => close() }, "Close")]);
+}
+
 function table(cols, rows, opts = {}) {
   // cols: [key, label, align('r'|''), render(row) => Node|string, sortVal?(row)]
   const sortState = opts.sortState;
@@ -447,15 +464,16 @@ const TABVIEWS = {
       ["artist", "Artist", "", (r) => h("div", {}, entityLink("artist", r.artist), badge(r), h("span", { class: "sub", text: r.account || "" }))],
       ["event_date", "Show date", "", (r) => h("span", { class: "num", text: fmtDate(r.event_date) })],
       ["venue", "Venue", "", (r) => h("div", {}, entityLink("venue", r.venue), h("span", { class: "sub", text: r.city || "" }))],
-      ["quantity", "Tickets", "", (r) => h("div", {}, h("span", { class: "num", text: `${r.quantity}×` }), h("span", { class: "sub", text: [r.section && `Sec ${r.section}`, r.row_name && `Row ${r.row_name}`].filter(Boolean).join(" · ") }))],
+      ["quantity", "Tickets", "", tixCell],
       ["total_sale", "Total", "r", (r) => money(r.total_sale)],
       ["profit", "Profit", "r", (r) => h("span", { class: `chip-money ${cls(r.profit)}`, text: sm(r.profit) })],
       ["roi", "ROI", "r", (r) => { const t = roiTier(r.roi); return h("span", { class: `roi-chip roi-${t.k}`, title: t.label, text: `${t.emoji} ${sp(r.roi)}` }); }],
       ["cost_per", "Cost per", "r", (r) => money(r.cost_per)],
       ["sold_per", "Sold per", "r", (r) => money(r.sold_per)],
       ["marketplace", "Sold on", "", (r) => r.marketplace || "—"],
+      ["order_number", "Order", "", (r) => h("div", {}, h("span", { class: "num", text: r.order_number || "—" }), h("span", { class: "sub", text: [r.purchase_date && `bought ${dayLabel(r.purchase_date)}`, r.order && r.order.bought_on, r.order && r.order.card].filter(Boolean).join(" · ") }))],
     ], pageRows, { sortState: UI.salesSort, onSort: paint });
-    const cols = [["day", "Sold date"], ["artist", "Artist"], ["event_date", "Show date"], ["venue", "Venue"], ["city", "City"], ["section", "Section"], ["row_name", "Row"], ["quantity", "Tickets"], ["total_sale", "Total"], ["total_cost", "Cost"], ["profit", "Profit"], ["roi", "ROI"], ["cost_per", "Cost per"], ["sold_per", "Sold per"], ["marketplace", "Sold on"], ["account", "Account"], ["order_number", "Order #"]];
+    const cols = [["day", "Sold date"], ["artist", "Artist"], ["event_date", "Show date"], ["venue", "Venue"], ["city", "City"], ["section", "Section"], ["row_name", "Row"], ["seats", "Seats"], ["quantity", "Tickets"], ["total_sale", "Total"], ["total_cost", "Cost"], ["profit", "Profit"], ["roi", "ROI"], ["cost_per", "Cost per"], ["sold_per", "Sold per"], ["marketplace", "Sold on"], ["account", "Account"], ["order_number", "Order #"]];
     return card(`Sales data · ${fmtInt(rows.length)} of ${fmtInt(ALL.length)}`, h("div", {}, tbl,
       h("div", { class: "pager" }, h("span", { text: `Page ${UI.salesPage + 1} of ${pages}` }),
         h("button", { class: "icon", disabled: UI.salesPage === 0, onclick: () => { UI.salesPage--; paint(); } }, "Previous"),
@@ -653,7 +671,7 @@ function entityView(kind, rawName) {
     card(`Sales · ${fmtInt(rows.length)}`, table([
       ["ts", "Sold", "", (r) => h("div", { class: "num" }, new Date(r.ts).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }), h("span", { class: "sub", text: r.tts != null ? `in ${dur(r.tts)}` : "" }))],
       [other, other === "venue" ? "Venue" : "Artist", "", (r) => entityLink(other, r[other])],
-      ["quantity", "Tickets", "", (r) => h("div", {}, h("span", { class: "num", text: `${r.quantity}×` }), h("span", { class: "sub", text: [r.section && `Sec ${r.section}`, r.row_name && `Row ${r.row_name}`].filter(Boolean).join(" · ") }))],
+      ["quantity", "Tickets", "", tixCell],
       ["profit", "Profit", "r", (r) => h("span", { class: `chip-money ${cls(r.profit)}`, text: sm(r.profit) })], ["roi", "ROI", "r", (r) => h("span", { class: cls(r.roi), text: sp(r.roi) })],
       ["cost_per", "Cost per", "r", (r) => money(r.cost_per)], ["sold_per", "Sold per", "r", (r) => money(r.sold_per)], ["account", "Account", "", (r) => r.account || "—"]],
       [...rows].sort((a, b) => b.ts - a.ts).slice(0, 60))));

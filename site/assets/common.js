@@ -289,3 +289,30 @@ export function modal(title, body, actions) {
   if (first) first.focus();
   return close;
 }
+
+/* ---------- seat numbers and purchase info for a sale, from the orders sheet (matched on order number, section and row) ---------- */
+let ordersP = null, ordersAt = 0;
+export function loadOrders() {
+  if (!ordersP || Date.now() - ordersAt > 5 * 60000) {
+    ordersAt = Date.now();
+    ordersP = fetchAll("order_details", "id,order_number,quantity,total_cost,purchase_date,seats_text,bought_on,card,show_text,full_name", "id").then((rows) => {
+      const m = new Map(); rows.forEach((r) => { const k = r.order_number.trim().toUpperCase(); m.set(k, [...(m.get(k) || []), r]); }); return m;
+    }).catch(() => { ordersP = null; return new Map(); });
+  }
+  return ordersP;
+}
+const bare = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+(?=.)/, "");
+export function seatInfo(sale, orders) {
+  const list = orders.get(String(sale.order_number || "").trim().toUpperCase());
+  if (!list) return null;
+  const out = { order: list[0], seats: "", exact: false };
+  for (const o of list) for (const line of String(o.seats_text || "").split("\n")) {
+    const m = line.match(/^\s*Sec(?:tion)?\.?\s+(.+?)\s*[,•]?\s*Row\s+([A-Za-z0-9-]+?)\s*[,•]?\s*(?:Seats?\s*|\s)(\d[\d\s,–-]*)/i);
+    if (!m || bare(m[1]) !== bare(sale.section) || bare(m[2]) !== bare(sale.row_name)) continue;
+    const txt = m[3].trim().replace(/\s*[-–]\s*/g, "–").replace(/[,–]$/, ""), r = txt.match(/^(\d+)–(\d+)$/), n = r ? r[2] - r[1] + 1 : txt.split(",").length;
+    // sold the whole block = those exact seats; otherwise we only know which block they came out of
+    const exact = n === Number(sale.quantity);
+    if (!out.seats || (exact && !out.exact)) { out.order = o; out.exact = exact; out.seats = exact ? (n === 1 ? `Seat ${txt}` : `Seats ${txt}`) : `${sale.quantity} of seats ${txt}`; }
+  }
+  return out;
+}

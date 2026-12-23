@@ -103,10 +103,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 
 /* ---------- Lion Checker drops ----------
-   Uses your own Lion Checker login in this Chrome (read-only). Every minute: read the restock feed, send new drops to the hub,
+   Uses your own Lion Checker login in this Chrome (read-only): follow the restock feed live, send every item to the hub,
    then check Vivid Seats for the few the hub flags as possible buys (a drop is only a buy if Vivid isn't already cheaper). */
 const LC = 'https://lionchecker.primelioninc.com';
-let lcMetaMem = null, lcMetaAt = 0, lcBusy = false, lcLastMem = 0;
+let lcMetaMem = null, lcMetaAt = 0;
 const vividCache = new Map(); // productionId -> { at, tickets }
 
 async function lcJson(path) {
@@ -115,32 +115,88 @@ async function lcJson(path) {
   if (!r.ok) throw new Error('Lion Checker http ' + r.status);
   return r.json();
 }
-async function lcMeta() {
-  if (lcMetaMem && Date.now() - lcMetaAt < 6 * 3600e3) return lcMetaMem;
-  const st = await lcJson('/api/state?include=meta');
-  const c = st.cols || [], ix = (n) => c.indexOf(n), m = {};
-  for (const ev of st.events || []) {
-    m[ev[ix('event_id')]] = { label: ev[ix('label')], artist: ev[ix('artist')], venue: ev[ix('venue')], city: ev[ix('city')], state: ev[ix('state')],
-      date: ev[ix('event_date')], time: ev[ix('event_time')], vivid: ev[ix('vivid_url')], stubhub: ev[ix('stubhub_url')], seatgeek: ev[ix('seatgeek_url')], segment: ev[ix('segment')] };
+// event details (Ticketmaster, SeatGeek and AXS each have their own list)
+async function lcMeta(force) {
+  if (lcMetaMem && !force && Date.now() - lcMetaAt < 6 * 3600e3) return lcMetaMem;
+  const m = {};
+  const lists = await Promise.allSettled(['/api/state?include=meta', '/api/sg/meta', '/api/axs/meta'].map(lcJson));
+  if (lists.every((l) => l.status === 'rejected')) throw lists[0].reason;
+  for (const l of lists) {
+    if (l.status !== 'fulfilled') continue;
+    const c = l.value.cols || [];
+    for (const row of l.value.events || []) {
+      const o = Array.isArray(row) ? Object.fromEntries(c.map((k, i) => [k, row[i]])) : row;
+      m[o.event_id] = { label: o.label, artist: o.artist, venue: o.venue, city: o.city, state: o.state, date: o.event_date, time: o.event_time,
+        vivid: o.vivid_url, stubhub: o.stubhub_url, seatgeek: o.seatgeek_url, axs: o.axs_url || o.url || null, segment: o.segment };
+    }
   }
   lcMetaMem = m; lcMetaAt = Date.now();
   return m;
 }
 const lcSource = (id) => (/^SG/i.test(id) ? 'seatgeek' : /^AX/i.test(id) ? 'axs' : 'ticketmaster');
-function lcRow(x, meta) {
-  const ev = meta[x.event_id] || {};
-  const seats = Array.isArray(x.seats) ? x.seats : [];
-  const prices = Object.values(x.seat_prices || {}).map(Number).filter((n) => n > 0);
-  const [section, row] = (seats[0] || '').split(':');
-  const src = lcSource(x.event_id);
+const lcBuy = (id, ev) => { const s = lcSource(id); return s === 'ticketmaster' ? 'https://www.ticketmaster.com/event/' + id : s === 'seatgeek' ? (ev.seatgeek || null) : (ev.axs || null); };
+
+// same card types as Lion Checker's own feed
+function lcKind(x) {
+  if (x.type === 'price_change') {
+    let up = 0, dn = 0;
+    for (const [o, n] of Object.values(x.price_changes || {})) { if (n > o) up++; else if (n < o) dn++; }
+    return up && dn ? 'price_mixed' : dn ? 'price_drop' : 'price_increase';
+  }
+  if (x.type === 'ga_price_change') { const g = x.ga || {}; return typeof g.old === 'number' && typeof g.new === 'number' && g.new < g.old ? 'price_drop' : 'price_increase'; }
+  if (x.type === 'new_seats') return x.released ? 'new_seats' : 'map_update';
+  return { new_sections: 'new_section', stock_low: 'low_stock' }[x.type] || 'restock';
+}
+// seats -> one line per run of neighbouring seats at the same price and ticket type
+function lcLines(x) {
+  const src = (x.seats || []).length ? x.seats : (x.taken_seats || []);
+  const rows = new Map();
+  for (const raw of src) {
+    const p = String(raw).split(':'), seat = p.pop(), row = p.length > 1 ? p.pop() : '', sec = p.join(':');
+    const k = sec + '\u0001' + row;
+    if (!rows.has(k)) rows.set(k, []);
+    const ch = (x.price_changes || {})[raw];
+    rows.get(k).push({ raw, sec, row, seat, n: /^\d+$/.test(seat) ? Number(seat) : null, p: (x.seat_prices || {})[raw] ?? null, o: ch ? ch[0] : null, t: (x.seat_types || {})[raw] || null });
+  }
+  const out = [];
+  for (const g of rows.values()) {
+    g.sort((a, b) => (a.n ?? 1e9) - (b.n ?? 1e9) || String(a.seat).localeCompare(String(b.seat)));
+    const nums = g.map((s) => s.n).filter((n) => n != null);
+    const step = nums.length > 1 && nums.every((n) => n % 2 === nums[0] % 2) ? 2 : 1; // odd-only or even-only rows
+    let cur = null;
+    for (const s of g) {
+      if (cur && s.n != null && cur.b != null && s.n - cur.b === step && s.p === cur.p && s.o === cur.o && s.t === cur.t) { cur.b = s.n; cur.z = s.seat; cur.n++; cur.raws.push(s.raw); }
+      else { cur = { s: s.sec, r: s.row, a: s.seat, z: s.seat, b: s.n, n: 1, p: s.p, o: s.o, t: s.t, raws: [s.raw] }; out.push(cur); }
+    }
+  }
+  return out;
+}
+function lcRec(x, meta) {
+  const ev = meta[x.event_id] || {}, lines = lcLines(x), g = x.ga || null;
+  let deals = 0, under = 0;
+  for (const d of Object.values(x.deals || {})) { deals++; under = Math.max(under, (d.comp || 0) - (d.new || 0)); }
   return {
-    event_id: x.event_id, revision: x.revision, ts: x.ts, label: x.label || ev.label, artist: ev.artist || null,
+    k: lcKind(x), ty: x.type, l: x.label || ev.label || '', ar: ev.artist || null, v: ev.venue || null, c: ev.city || null, st: ev.state || null, d: ev.date || null, tm: ev.time || null,
+    sg: ev.segment || null, src: lcSource(x.event_id), buy: lcBuy(x.event_id, ev), sh: ev.stubhub || null, vv: ev.vivid || null, sk: ev.seatgeek || null,
+    rel: x.released || 0, tk: x.taken || 0, av: x.available ?? null, rv: x.reverted || null, sl: x.stock || null, dl: deals ? { n: deals, u: under } : null,
+    ga: g ? { s: g.display || g.section, sec: g.section, n: g.delta, p: g.price ?? g.new ?? null, o: g.old ?? null, t: g.type || null, m: Object.keys(g.moved || {}) } : null,
+    ln: lines.slice(0, 40).map(({ b, raws, ...r }) => ({ ...r, raw: raws[0] })), more: Math.max(0, lines.length - 40),
+    secs: [...new Set(lines.map((r) => r.s))].slice(0, 80)
+  };
+}
+// the flat row used for the "is this a buy" check
+function lcRow(x, meta) {
+  const ev = meta[x.event_id] || {}, seats = Array.isArray(x.seats) ? x.seats : [], g = x.ga || {};
+  const prices = Object.values(x.seat_prices || {}).map(Number).filter((n) => n > 0);
+  if (!prices.length && g.price > 0) prices.push(Number(g.price));
+  const [section, row] = (seats[0] || g.section || '').split(':');
+  return {
+    event_id: x.event_id, revision: x.revision ?? null, ts: x.ts, label: x.label || ev.label, artist: ev.artist || null,
     venue: ev.venue || null, city: ev.city || null, state: ev.state || null, event_date: ev.date || null, event_time: ev.time || null,
-    source: src, section: section || null, row_name: row || null, seats, qty: x.released || seats.length || null,
+    source: lcSource(x.event_id), section: section || null, row_name: row || null, seats: seats.slice(0, 60), qty: x.released || seats.length || null,
     price: prices.length ? Math.min(...prices) / 100 : null, available: x.available ?? null,
     vivid_url: ev.vivid || null, stubhub_url: ev.stubhub || null, seatgeek_url: ev.seatgeek || null,
-    offer_type: Object.values(x.seat_types || {})[0] || null, segment: ev.segment || null,
-    buy_link: src === 'ticketmaster' ? 'https://www.ticketmaster.com/event/' + x.event_id : src === 'seatgeek' ? (ev.seatgeek || null) : null
+    offer_type: Object.values(x.seat_types || {})[0] || g.type || null, segment: ev.segment || null, buy_link: lcBuy(x.event_id, ev)
   };
 }
 // "310" -> level 3, "Section 214"/"C214" -> level 2, "Floor A"/"GA" -> F
@@ -187,34 +243,125 @@ async function vividCheck(c) {
     return { id: c.id, ok: true, n: t.length, level_floor: same.length ? Math.min(...same) : null, sec_floor: sec.length ? Math.min(...sec) : null };
   } catch (e) { return { id: c.id, ok: false, err: e.message }; }
 }
-async function lcSync() {
-  if (lcBusy) return;
-  lcBusy = true;
-  try {
-    const { lcLastTs = 0 } = await chrome.storage.local.get('lcLastTs');
-    const since = Math.max(lcLastMem, lcLastTs || Date.now() / 1000 - 15 * 60); // first run: last 15 minutes
-    const meta = await lcMeta();
-    let items = [], url = '/api/restocks?limit=50';
-    for (let page = 0; page < 4; page++) {
-      const d = await lcJson(url);
-      const rs = d.restocks || [];
-      items.push(...rs.filter((x) => x.ts > since));
-      if (!rs.length || rs[rs.length - 1].ts <= since || !d.next) break;
+/* Live loop: Lion Checker answers the moment something new drops (it holds each request up to 5 seconds, same as its own page).
+   New items go to the hub right away; Vivid prices, seat maps and buy checks follow separately so they can never hold up the feed. */
+const lcSent = new Set();       // "event|ts" already in the hub
+let lcTag = null, lcTs = null, lcRun = 0, lcBeat = 0, lcErrs = 0;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const lcKey = (x) => x.event_id + '|' + x.ts;
+
+async function lcPoll() {
+  if (lcTs == null) { const { lcFeedTs } = await chrome.storage.local.get('lcFeedTs'); lcTs = lcFeedTs || Date.now() / 1000 - 2 * 3600; }
+  const r = await fetch(LC + '/api/state?include=restocks&wait=5', { credentials: 'include', cache: 'no-store', redirect: 'manual',
+    headers: lcTag ? { 'If-None-Match': lcTag } : {}, signal: AbortSignal.timeout(20000) });
+  if (r.status === 304) return;
+  if (r.type === 'opaqueredirect' || r.status === 401 || r.status === 403) throw new Error('signin');
+  if (!r.ok) throw new Error('Lion Checker http ' + r.status);
+  const tag = r.headers.get('ETag');
+  let items = (await r.json()).restocks || [];
+  // anything between the last item we saved and the oldest one in this answer (Chrome was closed, computer slept…)
+  const oldest = items.length ? Math.min(...items.map((x) => x.ts)) : Date.now() / 1000;
+  if (oldest > lcTs) {
+    let url = '/api/restocks?limit=50';
+    for (let p = 0; p < 20; p++) {
+      const d = await lcJson(url), rs = d.restocks || [];
+      items = items.concat(rs);
+      lcBeat = Date.now();
+      if (!rs.length || rs[rs.length - 1].ts <= lcTs || !d.next) break;
       url = '/api/restocks?limit=50&before_ts=' + d.next.ts;
     }
-    const rows = items.filter((x) => (x.type || 'restock') === 'restock' && (x.seats || []).length).map((x) => lcRow(x, meta)).filter((r) => r.price);
-    if (items.length) { lcLastMem = Math.max(lcLastMem, ...items.map((x) => x.ts)); await chrome.storage.local.set({ lcLastTs: lcLastMem }); }
-    await chrome.storage.local.set({ lcStatus: { ok: true, at: Date.now(), seen: items.length } });
-    if (!rows.length) return;
-    const res = await rpc('ingest_lc_with_key', { p_rows: rows });
-    const checks = (res && res.check) || [];
-    if (!checks.length) return;
-    const out = [];
-    for (const c of checks) out.push(await vividCheck(c)); // one at a time, to be gentle with Vivid
-    await rpc('lc_vivid_with_key', { p_rows: out });
-  } catch (e) {
-    await chrome.storage.local.set({ lcStatus: { ok: false, at: Date.now(), error: e.message } });
-  } finally { lcBusy = false; }
+  }
+  const seen = new Set();
+  const fresh = items.filter((x) => { const k = lcKey(x); if (lcSent.has(k) || seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => a.ts - b.ts);
+  if (fresh.length) {
+    let meta = await lcMeta();
+    if (fresh.some((x) => !meta[x.event_id]) && Date.now() - lcMetaAt > 10 * 60e3) meta = await lcMeta(true).catch(() => meta);
+    for (let i = 0; i < fresh.length; i += 60) {
+      const part = fresh.slice(i, i + 60);
+      const res = await rpc('lc_feed_with_key', { p_rows: part.map((x) => ({ event_id: x.event_id, ts: x.ts, rec: lcRec(x, meta) })) });
+      part.forEach((x) => lcSent.add(lcKey(x)));
+      lcTs = Math.max(lcTs, ...part.map((x) => x.ts));
+      await chrome.storage.local.set({ lcFeedTs: lcTs });
+      lcBeat = Date.now();
+      lcVividTags(part.filter((x) => (x.seats || []).length || x.ga)).catch(() => {});
+      queueMaps((res && res.need_map) || []);
+      queueBuys(part.filter((x) => lcKind(x) === 'restock' && x.ts > Date.now() / 1000 - 15 * 60).map((x) => lcRow(x, meta)).filter((y) => y.price));
+    }
+    if (lcSent.size > 8000) [...lcSent].slice(0, 4000).forEach((k) => lcSent.delete(k));
+  }
+  lcTag = tag; // only once everything in this answer is safely in the hub
+}
+async function lcLoop() {
+  if (lcRun && Date.now() - lcBeat < 60000) return; // already running
+  const me = ++lcRun; lcBeat = Date.now();
+  while (me === lcRun) {
+    const t0 = Date.now(); lcBeat = t0;
+    try {
+      await lcPoll();
+      if (lcErrs) lcErrs = 0;
+      await chrome.storage.local.set({ lcStatus: { ok: true, at: Date.now() } });
+      const took = Date.now() - t0; if (took < 1000) await wait(1000 - took);
+    } catch (e) {
+      lcErrs++; lcTag = null;
+      await chrome.storage.local.set({ lcStatus: { ok: false, at: Date.now(), error: e.message } }).catch(() => {});
+      await wait(e.message === 'signin' ? 30000 : Math.min(30000, 2000 * lcErrs));
+    }
+  }
+}
+const lcSync = () => { lcLoop(); };
+
+// Lion Checker's own Vivid price for each drop (what its feed shows next to the price)
+async function lcVividTags(items, tries = 0) {
+  if (!items.length || tries > 3) return;
+  const r = await fetch(LC + '/api/vivid_tags', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys: items.map((x) => [x.event_id, x.ts]) }) });
+  if (!r.ok) return;
+  const tags = (await r.json()).tags || [], rows = [], later = [];
+  items.forEach((x, i) => { const t = tags[i]; if (t === null) later.push(x); else if (t && Object.keys(t).length) rows.push({ event_id: x.event_id, ts: x.ts, tags: t }); });
+  if (rows.length) await rpc('lc_tags_with_key', { p_rows: rows });
+  if (later.length) { await wait(10000); await lcVividTags(later, tries + 1); } // still being worked out on their side
+}
+
+// seat maps: fetched once per event, slimmed down in the helper page, stored once per venue layout
+const mapQ = [], mapSeen = new Set(); let mapBusy = false;
+function queueMaps(ids) { for (const id of ids) if (!mapSeen.has(id)) { mapSeen.add(id); mapQ.unshift(id); } runMaps(); }
+async function runMaps() {
+  if (mapBusy) return;
+  mapBusy = true;
+  while (mapQ.length) {
+    const id = mapQ.shift();
+    try {
+      await ensureTicker();
+      const [m, names, comps] = await Promise.all([
+        fetch(LC + '/api/geo/' + id + '/map', { credentials: 'include' }),
+        lcJson('/api/geo/' + id + '/secnames').catch(() => ({})), lcJson('/api/geo/' + id + '/composites').catch(() => null)]);
+      let hash = null, body = null;
+      if (m.ok && /svg/.test(m.headers.get('content-type') || '')) {
+        const res = await chrome.runtime.sendMessage({ type: 'slimMap', svg: await m.text() });
+        if (res && res.body && res.body.sh.length) { body = { ...res.body, names }; hash = await sha(JSON.stringify(body)); }
+      } else if (m.status >= 500 || m.status === 429) { mapSeen.delete(id); await wait(5000); continue; }
+      const cm = comps && comps.labels && Object.keys(comps.labels).length ? { labels: comps.labels, comps: comps.comps } : null;
+      await rpc('lc_map_with_key', { p_event: id, p_hash: hash, p_body: body, p_comps: cm && JSON.stringify(cm).length < 400000 ? cm : null });
+    } catch (e) { mapSeen.delete(id); }
+    await wait(400);
+  }
+  mapBusy = false;
+}
+
+// buy check, in its own queue
+const buyQ = []; let buyBusy = false;
+function queueBuys(rows) { buyQ.push(...rows); runBuys(); }
+async function runBuys() {
+  if (buyBusy) return;
+  buyBusy = true;
+  while (buyQ.length) {
+    try {
+      const res = await rpc('ingest_lc_with_key', { p_rows: buyQ.splice(0, 60) });
+      const out = [];
+      for (const c of (res && res.check) || []) out.push(await vividCheck(c)); // one at a time, to be gentle with Vivid
+      if (out.length) await rpc('lc_vivid_with_key', { p_rows: out });
+    } catch (e) {}
+  }
+  buyBusy = false;
 }
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') lcSync(); });
 const scheduleLc = () => chrome.alarms.create('lc', { delayInMinutes: 0.5, periodInMinutes: 1 });

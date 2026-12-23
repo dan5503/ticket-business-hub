@@ -232,7 +232,7 @@ sb.channel("drops-live")
     const msg = `🎟 ${d.verdict === "good" ? "Drop worth a look" : "Possible drop"}: ${d.artist || ""}${d.section ? ` · sec ${d.section}` : ""}${d.price ? ` · ${fmtMoney(d.price)}` : ""}${d.est_roi ? ` · ~${Math.round(d.est_roi)}% upside` : ""}`;
     toast(msg);
     markPagesOld();
-    if (currentKey === "today" || currentKey === "drops") route();
+    if (currentKey === "today") route();
   })
   .subscribe();
 
