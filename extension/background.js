@@ -145,15 +145,34 @@ function lcRow(x, meta) {
 // "310" -> level 3, "Section 214"/"C214" -> level 2, "Floor A"/"GA" -> F
 const secNum = (s) => { const m = String(s || '').match(/(\d{1,4})/); return m ? Number(m[1]) : null; };
 const secLevel = (s) => { const n = secNum(s); return n == null || n < 100 ? 'F' : String(Math.floor(n / 100)); };
+// Vivid only answers its own pages, so the check runs inside a Vivid tab (a quiet background tab is opened once if none is open).
+let vividTabId = null;
+async function vividTab() {
+  if (vividTabId != null) { try { const t = await chrome.tabs.get(vividTabId); if (t && /vividseats\.com/.test(t.url || '')) return vividTabId; } catch (e) {} }
+  const open = await chrome.tabs.query({ url: 'https://www.vividseats.com/*' });
+  if (open.length) { vividTabId = open[0].id; return vividTabId; }
+  const t = await chrome.tabs.create({ url: 'https://www.vividseats.com/', active: false, pinned: true });
+  vividTabId = t.id;
+  await new Promise((res) => { const f = (id, info) => { if (id === t.id && info.status === 'complete') { chrome.tabs.onUpdated.removeListener(f); res(); } }; chrome.tabs.onUpdated.addListener(f); setTimeout(res, 15000); });
+  return vividTabId;
+}
 async function vividTickets(url) {
   const id = (String(url || '').match(/production\/(\d+)/) || [])[1];
   if (!id) return null;
   const hit = vividCache.get(id);
   if (hit && Date.now() - hit.at < 5 * 60e3) return hit.tickets;
-  const r = await fetch('https://www.vividseats.com/hermes/api/v1/listings?productionId=' + id + '&currency=USD', { credentials: 'include', cache: 'no-store' });
-  if (!r.ok) throw new Error('vivid ' + r.status);
-  const j = await r.json();
-  const tickets = (j.tickets || []).map((t) => ({ s: t.s, p: Number(t.p), q: Number(t.q) })).filter((t) => t.p > 0);
+  const tabId = await vividTab();
+  const [res] = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', args: [id], func: async (pid) => {
+    try {
+      const r = await fetch('/hermes/api/v1/listings?productionId=' + pid + '&currency=USD', { credentials: 'include' });
+      if (!r.ok) return { err: 'vivid ' + r.status };
+      const j = await r.json();
+      return { tickets: (j.tickets || []).map((t) => ({ s: t.s, p: Number(t.p), q: Number(t.q) })) };
+    } catch (e) { return { err: String(e) }; }
+  } });
+  const out = res && res.result;
+  if (!out || out.err) throw new Error((out && out.err) || 'vivid no result');
+  const tickets = (out.tickets || []).filter((t) => t.p > 0);
   vividCache.set(id, { at: Date.now(), tickets });
   return tickets;
 }
@@ -165,7 +184,7 @@ async function vividCheck(c) {
     const same = t.filter((x) => secLevel(x.s) === lvl).map((x) => x.p);
     const sec = t.filter((x) => sn != null && secNum(x.s) === sn).map((x) => x.p);
     return { id: c.id, ok: true, n: t.length, level_floor: same.length ? Math.min(...same) : null, sec_floor: sec.length ? Math.min(...sec) : null };
-  } catch (e) { return { id: c.id, ok: false }; }
+  } catch (e) { return { id: c.id, ok: false, err: e.message }; }
 }
 async function lcSync() {
   if (lcBusy) return;
