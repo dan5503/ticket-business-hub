@@ -3,6 +3,9 @@
 import { sb, h, toast, modal, copyText, niceError } from "./common.js";
 import { parseCsv } from "./csv.js";
 import { parseLogins } from "./vault-parse.js";
+import { loadPrefs, savePrefs } from "./layout.js";
+
+let tab = "login"; // which list is showing: login or note
 
 const cache = new Map();
 async function reveal(id) {
@@ -19,40 +22,49 @@ export async function renderVault(root) {
   const { data, error } = await sb.rpc("secrets_list");
   if (error) throw error;
   const all = data || [], reload = () => renderVault(root);
+  const prefs = await loadPrefs(), pins = new Set(prefs.vt_pins ||= []);
   let q = "";
-  const listEl = h("div", { class: "stack" });
-  const search = h("input", { type: "search", class: "grow", placeholder: "Search site or username…", "aria-label": "Search logins and notes", oninput: () => { q = search.value.toLowerCase(); paint(); } });
+  const listEl = h("div", {}), tabsEl = h("div", { class: "vt-tabs" });
+  const search = h("input", { type: "search", class: "vt-search", placeholder: "Search…", "aria-label": "Search logins and notes", oninput: () => { q = search.value.toLowerCase(); paint(); } });
   const err = (e) => toast(niceError(e), "error");
+  const byPin = (a, b) => pins.has(b.id) - pins.has(a.id) || a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true });
+  const star = (x) => h("button", { type: "button", class: `vt-star ${pins.has(x.id) ? "on" : ""}`, title: pins.has(x.id) ? "Unpin" : "Keep at the top", "aria-label": `${pins.has(x.id) ? "Unpin" : "Pin"} ${x.title}`, "aria-pressed": String(pins.has(x.id)),
+    onclick: () => { pins.has(x.id) ? pins.delete(x.id) : pins.add(x.id); prefs.vt_pins = [...pins]; savePrefs(); paint(); } }, pins.has(x.id) ? "★" : "☆");
+  const pencil = (x) => h("button", { type: "button", class: "vt-ic", title: "Edit", "aria-label": `Edit ${x.title} ${x.username || ""}`, onclick: () => edit(x) }, "✎");
 
+  // one line per login: tap the username or the password to copy it
   function loginRow(x) {
-    const pw = h("span", { class: "num vt-pw", text: x.has_password ? DOTS : "none saved" }); let timer;
-    const show = h("button", { type: "button", class: "small ghost", onclick: async () => {
-      if (show.textContent === "Hide") { pw.textContent = DOTS; show.textContent = "Show"; return; }
-      try { pw.textContent = (await reveal(x.id)).password || "none saved"; show.textContent = "Hide"; clearTimeout(timer); timer = setTimeout(() => { pw.textContent = DOTS; show.textContent = "Show"; }, 30000); } catch (e) { err(e); }
+    const pw = h("span", { class: "num", text: DOTS }); let timer;
+    const hide = () => { pw.textContent = DOTS; eye.textContent = "Show"; };
+    const eye = h("button", { type: "button", class: "vt-eye", "aria-label": `Show or hide the password for ${x.title}`, onclick: async () => {
+      if (eye.textContent === "Hide") return hide();
+      try { pw.textContent = (await reveal(x.id)).password || "none"; eye.textContent = "Hide"; clearTimeout(timer); timer = setTimeout(hide, 30000); } catch (e) { err(e); }
     } }, "Show");
-    return h("div", { class: "vt-row" },
-      h("div", { class: "vt-user" }, h("span", { text: x.username || "No username" }), x.username ? h("button", { type: "button", class: "small", onclick: () => copyText(x.username, "Username copied") }, "Copy") : ""),
-      h("div", { class: "vt-pass" }, pw, x.has_password ? [show, h("button", { type: "button", class: "small", onclick: async () => { try { copyText((await reveal(x.id)).password, "Password copied"); } catch (e) { err(e); } } }, "Copy")] : ""),
-      h("button", { type: "button", class: "small ghost", "aria-label": `Edit ${x.title} ${x.username || ""}`, onclick: () => edit(x) }, "Edit"));
+    const url = /^https?:/i.test(x.url || "") ? x.url : "";
+    return h("div", { class: "vt-line" }, star(x),
+      h("div", { class: "vt-name" }, url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer", title: "Open site" }, x.title, h("i", { text: " ↗" })) : h("span", { text: x.title })),
+      x.username ? h("button", { type: "button", class: "vt-copy vt-u", title: "Copy username", onclick: () => copyText(x.username, "Username copied") }, h("span", { text: x.username })) : h("span", { class: "vt-u muted", text: "no username" }),
+      x.has_password ? h("div", { class: "vt-p" }, h("button", { type: "button", class: "vt-copy", title: "Copy password", "aria-label": `Copy the password for ${x.title}`, onclick: async () => { try { copyText((await reveal(x.id)).password, "Password copied"); } catch (e) { err(e); } } }, pw), eye) : h("span", { class: "vt-p muted", text: "no password" }),
+      pencil(x));
   }
   function noteRow(x) {
     const body = h("pre", { class: "vt-note hidden" });
-    const b = h("button", { type: "button", class: "small", onclick: async () => {
-      if (!body.classList.contains("hidden")) { body.classList.add("hidden"); body.textContent = ""; b.textContent = "Open"; return; }
-      try { body.textContent = (await reveal(x.id)).note || "Empty note"; body.classList.remove("hidden"); b.textContent = "Close"; } catch (e) { err(e); }
-    } }, "Open");
-    return h("div", { class: "vt-n" }, h("div", { class: "row" }, h("b", { class: "grow", text: x.title }), b, h("button", { type: "button", class: "small ghost", onclick: () => edit(x) }, "Edit")), body);
+    const open = h("button", { type: "button", class: "vt-ntitle", "aria-expanded": "false", onclick: async () => {
+      if (!body.classList.contains("hidden")) { body.classList.add("hidden"); body.textContent = ""; open.setAttribute("aria-expanded", "false"); return; }
+      try { body.textContent = (await reveal(x.id)).note || "Empty note"; body.classList.remove("hidden"); open.setAttribute("aria-expanded", "true"); } catch (e) { err(e); }
+    } }, h("span", { text: x.title }), h("small", { class: "muted", text: new Date(x.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }) }));
+    return h("div", { class: "vt-nwrap" }, h("div", { class: "vt-line vt-nline" }, star(x), open, pencil(x)), body);
   }
   function paint() {
-    const hit = all.filter((x) => !q || [x.title, x.username, x.url].some((v) => (v || "").toLowerCase().includes(q)));
-    const groups = new Map(); hit.filter((x) => x.kind === "login").forEach((x) => { const k = x.title.toLowerCase(); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); });
-    const notes = hit.filter((x) => x.kind === "note");
-    if (!all.length) return listEl.replaceChildren(h("section", { class: "card empty" }, h("h2", { text: "Bring in your logins" }), h("p", { text: "Open the User/Pass tab in your Google sheet, press Ctrl+A then Ctrl+C, and paste it here. You check the list before anything is saved." }), h("button", { type: "button", class: "primary", onclick: paste }, "Paste from my sheet")));
-    listEl.replaceChildren(
-      groups.size ? h("div", { class: "vt-grid" }, [...groups.values()].map((g) => { const url = g.find((x) => /^https?:/i.test(x.url || ""))?.url;
-        return h("section", { class: "card vt-card" }, h("div", { class: "card-head" }, h("h2", { class: "card-title", text: g[0].title }), h("span", { class: "spacer" }), url ? h("a", { class: "btn small", href: url, target: "_blank", rel: "noopener noreferrer" }, "Open site") : ""), g.map(loginRow)); })) : "",
-      notes.length ? h("section", { class: "card" }, h("div", { class: "card-head" }, h("h2", { class: "card-title", text: "Notes" })), notes.map(noteRow)) : "",
-      !hit.length ? h("p", { class: "muted", text: "Nothing matches that search." }) : "");
+    const hits = (k) => all.filter((x) => x.kind === k && (!q || [x.title, x.username, x.url].some((v) => (v || "").toLowerCase().includes(q)))).sort(byPin);
+    const list = hits(tab);
+    tabsEl.replaceChildren(...[["login", "Logins"], ["note", "Notes"]].map(([k, t]) => h("button", { type: "button", class: k === tab ? "on" : "", "aria-pressed": String(k === tab), onclick: () => { tab = k; paint(); } }, `${t} ${hits(k).length}`)));
+    addBtn.textContent = tab === "note" ? "+ Note" : "+ Login";
+    pasteBtn.classList.toggle("hidden", tab === "note");
+    listEl.replaceChildren(list.length ? h("section", { class: "card vt-list" }, list.map(tab === "note" ? noteRow : loginRow))
+      : q ? h("p", { class: "muted", text: "Nothing matches that search." })
+      : tab === "note" ? h("section", { class: "card empty" }, h("h2", { text: "No notes yet" }), h("button", { type: "button", class: "primary", onclick: () => edit(null, "note") }, "Write a note"))
+      : h("section", { class: "card empty" }, h("h2", { text: "Bring in your logins" }), h("p", { text: "Copy the User/Pass tab in your Google sheet (Ctrl+A, Ctrl+C) and paste it here. You check the list before anything is saved." }), h("button", { type: "button", class: "primary", onclick: paste }, "Paste from my sheet")));
   }
 
   async function edit(x, kind = x?.kind || "login") {
@@ -105,8 +117,8 @@ export async function renderVault(root) {
       } }, "Save")]);
   }
 
-  root.replaceChildren(h("div", { class: "page-head" }, h("div", {}, h("h1", { text: "Logins & Notes" }), h("p", { class: "sub", text: "Encrypted. Passwords stay hidden until you tap Show or Copy." })), h("span", { class: "spacer" }),
-    h("div", { class: "row" }, h("button", { type: "button", onclick: paste }, "Paste from my sheet"), h("button", { type: "button", onclick: () => edit(null, "note") }, "+ Note"), h("button", { type: "button", class: "primary", onclick: () => edit(null) }, "+ Login"))),
-    all.length ? h("div", { class: "row" }, search) : "", listEl);
+  const addBtn = h("button", { type: "button", class: "primary", onclick: () => edit(null, tab) }), pasteBtn = h("button", { type: "button", class: "ghost", onclick: paste }, "Paste from my sheet");
+  root.replaceChildren(h("div", { class: "vt-page" }, h("div", { class: "page-head" }, h("div", {}, h("h1", { text: "Logins & Notes" }), h("p", { class: "sub", text: "Tap a username or password to copy it." }))),
+    h("div", { class: "vt-bar" }, tabsEl, search, pasteBtn, addBtn), listEl));
   paint();
 }
