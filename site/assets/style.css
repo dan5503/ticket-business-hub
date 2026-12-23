@@ -979,3 +979,33 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .f2.roi-ehh { --tier: #ffdd33; } .f2.roi-even { --tier: #ffa733; } .f2.roi-loss { --tier: #ff4d5e; } .f2.roi-na { --tier: #888; }
 .f2.roi-massive, .f2.roi-loss { background: color-mix(in srgb, var(--tier) 7%, transparent); }
 .f2-v { font-size: 12.5px; color: var(--text); opacity: .85; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Drops live feed (card look modeled on Lion Checker's restock feed) ---------- */
+.lcf-list { display: grid; gap: 12px; margin-top: 12px; }
+.lcf-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 14px 16px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 14px; }
+.lcf-card.lcf-hot { border-color: var(--up); box-shadow: 0 0 0 1px var(--up-soft) inset; }
+.lcf-card.lcf-new { animation: lcfIn .9s ease-out; }
+@keyframes lcfIn { from { background: var(--accent-soft); transform: translateY(-4px); } to { background: var(--panel-2); transform: none; } }
+@media (prefers-reduced-motion: reduce) { .lcf-card.lcf-new { animation: none; } }
+.lcf-title { font-weight: 800; font-size: 1.08rem; color: var(--text); line-height: 1.25; }
+.lcf-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 6px; }
+.lcf-badge { background: var(--up-soft); color: var(--up); border-radius: 8px; padding: 3px 10px; font-size: .85rem; }
+.lcf-badge b { font-size: 1.05rem; }
+.lcf-kind { color: var(--text-2); font-size: .85rem; }
+.lcf-meta { color: var(--text-2); font-size: .88rem; margin-top: 2px; }
+.lcf-box { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel); }
+.lcf-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .88rem; }
+.lcf-row .spacer { flex: 1; }
+.lcf-site { color: var(--accent); font-weight: 700; text-decoration: none; }
+.lcf-site:hover { text-decoration: underline; }
+.lcf-offer { color: var(--meh); }
+.lcf-ago { color: var(--muted); font-size: .82rem; }
+.lcf-seat { font-weight: 800; margin-top: 6px; color: var(--text); }
+.lcf-sub { margin-top: 4px; font-size: .82rem; color: var(--muted); }
+.lcf-side { display: flex; flex-direction: column; gap: 8px; }
+.lcf-mk { width: 40px; height: 40px; border-radius: 9px; display: grid; place-items: center; font-weight: 900; font-size: 1.1rem; color: #fff; text-decoration: none; }
+.lcf-mk:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mk-stub { background: #5b2bd6; }
+.mk-vivid { background: linear-gradient(135deg, #18b6c4, #6a3be8); }
+.mk-sg { background: #ff5a2c; }
+@media (max-width: 640px) { .lcf-card { grid-template-columns: 1fr; } .lcf-side { flex-direction: row; } }

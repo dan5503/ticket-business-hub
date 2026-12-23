@@ -106,7 +106,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
    Uses your own Lion Checker login in this Chrome (read-only). Every minute: read the restock feed, send new drops to the hub,
    then check Vivid Seats for the few the hub flags as possible buys (a drop is only a buy if Vivid isn't already cheaper). */
 const LC = 'https://lionchecker.primelioninc.com';
-let lcMetaMem = null, lcMetaAt = 0, lcBusy = false;
+let lcMetaMem = null, lcMetaAt = 0, lcBusy = false, lcLastMem = 0;
 const vividCache = new Map(); // productionId -> { at, tickets }
 
 async function lcJson(path) {
@@ -121,7 +121,7 @@ async function lcMeta() {
   const c = st.cols || [], ix = (n) => c.indexOf(n), m = {};
   for (const ev of st.events || []) {
     m[ev[ix('event_id')]] = { label: ev[ix('label')], artist: ev[ix('artist')], venue: ev[ix('venue')], city: ev[ix('city')], state: ev[ix('state')],
-      date: ev[ix('event_date')], time: ev[ix('event_time')], vivid: ev[ix('vivid_url')], stubhub: ev[ix('stubhub_url')], seatgeek: ev[ix('seatgeek_url')] };
+      date: ev[ix('event_date')], time: ev[ix('event_time')], vivid: ev[ix('vivid_url')], stubhub: ev[ix('stubhub_url')], seatgeek: ev[ix('seatgeek_url')], segment: ev[ix('segment')] };
   }
   lcMetaMem = m; lcMetaAt = Date.now();
   return m;
@@ -139,6 +139,7 @@ function lcRow(x, meta) {
     source: src, section: section || null, row_name: row || null, seats, qty: x.released || seats.length || null,
     price: prices.length ? Math.min(...prices) / 100 : null, available: x.available ?? null,
     vivid_url: ev.vivid || null, stubhub_url: ev.stubhub || null, seatgeek_url: ev.seatgeek || null,
+    offer_type: Object.values(x.seat_types || {})[0] || null, segment: ev.segment || null,
     buy_link: src === 'ticketmaster' ? 'https://www.ticketmaster.com/event/' + x.event_id : src === 'seatgeek' ? (ev.seatgeek || null) : null
   };
 }
@@ -191,7 +192,7 @@ async function lcSync() {
   lcBusy = true;
   try {
     const { lcLastTs = 0 } = await chrome.storage.local.get('lcLastTs');
-    const since = lcLastTs || Date.now() / 1000 - 15 * 60; // first run: last 15 minutes
+    const since = Math.max(lcLastMem, lcLastTs || Date.now() / 1000 - 15 * 60); // first run: last 15 minutes
     const meta = await lcMeta();
     let items = [], url = '/api/restocks?limit=50';
     for (let page = 0; page < 4; page++) {
@@ -202,7 +203,7 @@ async function lcSync() {
       url = '/api/restocks?limit=50&before_ts=' + d.next.ts;
     }
     const rows = items.filter((x) => (x.type || 'restock') === 'restock' && (x.seats || []).length).map((x) => lcRow(x, meta)).filter((r) => r.price);
-    if (items.length) await chrome.storage.local.set({ lcLastTs: Math.max(...items.map((x) => x.ts)) });
+    if (items.length) { lcLastMem = Math.max(lcLastMem, ...items.map((x) => x.ts)); await chrome.storage.local.set({ lcLastTs: lcLastMem }); }
     await chrome.storage.local.set({ lcStatus: { ok: true, at: Date.now(), seen: items.length } });
     if (!rows.length) return;
     const res = await rpc('ingest_lc_with_key', { p_rows: rows });
