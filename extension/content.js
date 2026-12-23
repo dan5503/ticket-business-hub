@@ -104,7 +104,10 @@
     $('auto').checked = d.auto;
     if (d.panelOpen) show(true);
     setAuto(d.auto);
+    if (d.auto) catchUp();
   });
+  // after the page (re)loads: collect any sales that were posted while nobody was listening
+  async function catchUp() { for (let i = 0; i < 20; i++) { await sleep(6000); if (!alive()) return; if (onChannel() && document.querySelector('li[id^="chat-messages-"]')) { if (!busy) await exportNew(); return; } } }
 
   function guard(fn) {
     if (!alive()) return status('Extension was updated. Refresh this page (F5).', 'err');
@@ -311,5 +314,6 @@
 
   chrome.runtime.onMessage.addListener((msg, s, reply) => {
     if (msg.type === 'toggle') { show(host.style.display === 'none'); reply({ ok: true }); }
+    if (msg.type === 'ping') reply({ book: onChannel() ? book() : null, auto: !!observer });
   });
 })();

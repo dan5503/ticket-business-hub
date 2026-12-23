@@ -599,6 +599,35 @@ handlers.dpSeen = async ({ url, body }) => {
   return {};
 };
 
+/* ---------- Pricing Portal: copies of the inventory and reports you open there ---------- */
+const prLast = new Map();
+handlers.prSeen = async ({ path, params, body }) => {
+  const k = path + '|' + JSON.stringify(params || {}), h = await sha(JSON.stringify(body));
+  if (prLast.get(k) === h) return {}; // the page refreshes itself every minute; only send changes
+  await rpc('portal_seen_with_key', { p_k: path.replace(/\/\d+(?=\/|$)/g, '/n'), p_params: params || {}, p_body: body });
+  prLast.set(k, h); return {};
+};
+
+/* ---------- keep the Discord sales tabs alive ----------
+   Every minute: does each open sales tab still answer? If not (extension updated, tab put to sleep), reload that tab,
+   at most once every 10 minutes. The hub is told, so it can warn you when sales stop coming in. */
+const SALES_TAB = /danielbehnam-sales|plt-sales/i;
+async function keepDiscord() {
+  try {
+    const { dcOk = {}, dcReload = 0, dcBeat = 0 } = await chrome.storage.local.get(['dcOk', 'dcReload', 'dcBeat']);
+    const tabs = (await chrome.tabs.query({ url: 'https://discord.com/channels/*' })).filter((t) => SALES_TAB.test(t.title || '')), state = {}, dead = [];
+    for (const t of tabs) {
+      if (t.autoDiscardable) chrome.tabs.update(t.id, { autoDiscardable: false }).catch(() => {});
+      let a = null; if (!t.discarded) a = await Promise.race([chrome.tabs.sendMessage(t.id, { type: 'ping' }).catch(() => null), wait(4000).then(() => null)]);
+      if (a && a.book) { state[a.book] = a.auto ? 'live' : state[a.book] || 'off'; if (a.auto) dcOk[a.book] = Date.now(); } else if (!a) dead.push(t.id);
+    }
+    await chrome.storage.local.set({ dcOk });
+    if (dead.length && Date.now() - dcReload > 10 * 60000) { await chrome.storage.local.set({ dcReload: Date.now() }); for (const id of dead) chrome.tabs.reload(id).catch(() => {}); }
+    if (Date.now() - dcBeat > 5 * 60000) { await rpc('ext_beat_with_key', { p_state: { v: chrome.runtime.getManifest().version, state, ok: dcOk } }); await chrome.storage.local.set({ dcBeat: Date.now() }); }
+  } catch (e) {}
+}
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') keepDiscord(); });
+
 /* ---------- self-update ----------
    This extension lives in Documents\BusinessHub-Extension. When Claude saves new files there, the extension notices
    (its manifest on disk shows a newer version than the one running), reloads itself and refreshes open Discord tabs. */

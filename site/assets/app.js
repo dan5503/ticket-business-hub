@@ -150,6 +150,18 @@ async function loadOrders() {
 }
 loadOrders(); setInterval(loadOrders, 10 * 60000);
 
+// the extension reports whether your Discord sales channels are being followed; say so when they stop
+const feedBar = h("div", { class: "big-bar worth hidden", role: "alert" });
+orderBar.after(feedBar);
+async function loadFeed() {
+  const { data } = await sb.from("ext_state").select("state,at").maybeSingle();
+  const on = data?.state?.ok && Date.now() - Date.parse(data.at) < 20 * 60000; // computer on and Chrome open
+  const down = on ? [["mine", "#danielbehnam-sales"], ["plt", "#plt-sales"]].filter(([k]) => data.state.state?.[k] !== "live" && Date.now() - (data.state.ok[k] || 0) > 10 * 60000).map(([, n]) => n) : [];
+  feedBar.classList.toggle("hidden", !down.length);
+  if (down.length) feedBar.replaceChildren(h("b", { text: "⚠ New sales aren't coming in" }), h("span", { text: `Open ${down.join(" and ")} on discord.com in Chrome and switch Live on in the ALLPWST panel. Missed sales are picked up on their own.` }));
+}
+loadFeed(); setInterval(loadFeed, 5 * 60000);
+
 function paintBell() {
   const unread = notes.filter((n) => !n.read).length + bigs.length;
   count.textContent = unread > 9 ? "9+" : String(unread);
