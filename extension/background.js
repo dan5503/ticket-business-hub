@@ -220,3 +220,29 @@ const scheduleLc = () => chrome.alarms.create('lc', { delayInMinutes: 0.5, perio
 chrome.runtime.onInstalled.addListener(scheduleLc);
 chrome.runtime.onStartup.addListener(scheduleLc);
 handlers.lcSync = async () => { await lcSync(); const { lcStatus } = await chrome.storage.local.get('lcStatus'); return { result: lcStatus }; };
+
+/* ---------- self-update ----------
+   This extension lives in Documents\BusinessHub-Extension. When Claude saves new files there, the extension notices
+   (its manifest on disk shows a newer version than the one running), reloads itself and refreshes open Discord tabs. */
+async function selfUpdateCheck() {
+  try {
+    const r = await fetch(chrome.runtime.getURL('manifest.json') + '?t=' + Date.now(), { cache: 'no-store' });
+    const disk = await r.json();
+    if (disk.version && disk.version !== chrome.runtime.getManifest().version) {
+      const tabs = await chrome.tabs.query({ url: 'https://discord.com/channels/*' });
+      await chrome.storage.local.set({ reloadTabsAfterUpdate: tabs.map((t) => t.id) });
+      chrome.runtime.reload();
+    }
+  } catch (e) {}
+}
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'selfupdate') selfUpdateCheck(); });
+const scheduleSelf = () => chrome.alarms.create('selfupdate', { delayInMinutes: 1, periodInMinutes: 2 });
+chrome.runtime.onInstalled.addListener(async (d) => {
+  scheduleSelf();
+  if (d.reason === 'update') {
+    const { reloadTabsAfterUpdate = [] } = await chrome.storage.local.get('reloadTabsAfterUpdate');
+    for (const id of reloadTabsAfterUpdate) chrome.tabs.reload(id).catch(() => {});
+    await chrome.storage.local.remove('reloadTabsAfterUpdate');
+  }
+});
+chrome.runtime.onStartup.addListener(scheduleSelf);
