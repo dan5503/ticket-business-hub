@@ -311,11 +311,29 @@ async function lcLoop() {
 const lcSync = () => { lcLoop(); };
 
 // Lion Checker's own Vivid price for each drop (what its feed shows next to the price)
+// asked from inside your own Lion Checker tab, the same way its page asks (the site doesn't answer this one from outside its page)
+let lcTabAt = 0;
+async function lcTab() {
+  const open = await chrome.tabs.query({ url: LC + '/*' });
+  const good = open.find((t) => t.status === 'complete' && !t.discarded) || open[0];
+  if (good) return good.id;
+  if (Date.now() - lcTabAt < 30 * 60e3) return null; // you closed it: don't keep reopening
+  lcTabAt = Date.now();
+  const t = await chrome.tabs.create({ url: LC + '/feed', active: false, pinned: true });
+  await wait(6000);
+  return t.id;
+}
+async function lcAskTags(keys) {
+  const tabId = await lcTab();
+  if (tabId == null) return [];
+  const [res] = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', args: [keys], func: async (k) => {
+    try { const r = await fetch('/api/vivid_tags', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys: k }) }); return r.ok ? (await r.json()).tags : null; } catch (e) { return null; }
+  } });
+  return (res && res.result) || [];
+}
 async function lcVividTags(items, tries = 0) {
   if (!items.length || tries > 3) return;
-  const r = await fetch(LC + '/api/vivid_tags', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys: items.map((x) => [x.event_id, x.ts]) }) });
-  if (!r.ok) return;
-  const tags = (await r.json()).tags || [], rows = [], later = [];
+  const tags = await lcAskTags(items.map((x) => [x.event_id, x.ts])), rows = [], later = [];
   items.forEach((x, i) => { const t = tags[i]; if (t === null) later.push(x); else if (t && Object.keys(t).length) rows.push({ event_id: x.event_id, ts: x.ts, tags: t }); });
   if (rows.length) await rpc('lc_tags_with_key', { p_rows: rows });
   if (later.length) { await wait(10000); await lcVividTags(later, tries + 1); } // still being worked out on their side

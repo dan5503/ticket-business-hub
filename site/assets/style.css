@@ -988,7 +988,7 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .lcf-tabs .n { margin-left: 7px; background: #59a7ff; color: #0b0e14; border-radius: 99px; padding: 1px 7px; font-size: 12px; font-weight: 700; }
 .lcf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; }
 .lcf-bar input { flex: 1 1 220px; min-width: 0; }
-.lcf-lab { display: inline-flex; align-items: center; gap: 6px; color: #aab7cb; font-size: 13px; }
+.lcf .lcf-lab { display: inline-flex; align-items: center; gap: 6px; color: #aab7cb; font-size: 13px; font-weight: 400; font-family: inherit; letter-spacing: 0; text-transform: none; margin: 0; }
 .lcf-lab select { width: auto; }
 .lcf-btn { font-size: 13px; }
 .lcf-morebtn { display: block; margin: 14px auto; }
@@ -1054,7 +1054,7 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
   .lcf-card { grid-template-columns: minmax(0, 1fr) auto; }
   .lcf-main { grid-column: 1 / -1; }
   .lcf-map { justify-self: center; }
-  .lcf-lab { flex: 1 1 45%; } .lcf-lab select { flex: 1; min-width: 0; }
+  .lcf .lcf-lab { flex: 1 1 40%; } .lcf-lab select { flex: 1; min-width: 0; }
 }
 
 /* ---------- sale details ---------- */

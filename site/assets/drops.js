@@ -125,10 +125,12 @@ function priceBit(p, o) {
   }
   return p > 0 ? [h("b", { text: usd(p) })] : [];
 }
+// Lion Checker keys each Vivid price by the first seat of a run; a line split off that run uses the same price
+const tagFor = (x, l) => { const t = x.tags || {}; if (!l.raw || t[l.raw]) return t[l.raw]; const row = l.raw.slice(0, l.raw.lastIndexOf(":") + 1), k = Object.keys(t).find((q) => q.startsWith(row)); return k && t[k]; };
 const tix = (n) => h("b", { text: `(${fmtInt(n)} ticket${n === 1 ? "" : "s"})` });
 function seatLine(l, x, names) {
   const seats = l.n > 1 ? `Seats ${l.a}–${l.z}` : `Seat ${l.a}`, pr = priceBit(l.p, l.o);
-  return h("div", { class: "lcf-seat" }, h("b", { text: `Section ${(names && names[l.s]) || l.s}` }), l.r ? ` · Row ${l.r}` : "", ` · ${seats} `, tix(l.n), pr.length ? " · " : "", pr, " ", vividTag((x.tags || {})[l.raw], l.p));
+  return h("div", { class: "lcf-seat" }, h("b", { text: `Section ${(names && names[l.s]) || l.s}` }), l.r ? ` · Row ${l.r}` : "", ` · ${seats} `, tix(l.n), pr.length ? " · " : "", pr, " ", vividTag(tagFor(x, l), l.p));
 }
 function verdictOf(pick, drop) {
   if (pick) return pick.verdict === "good" ? ["good", `Worth a look · ~${pct(pick.est_roi)} upside`] : ["warn", `Maybe · ~${pct(pick.est_roi)}`];
