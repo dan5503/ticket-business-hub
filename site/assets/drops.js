@@ -42,26 +42,35 @@ const PIN = ["M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.800-7 11-7 11z", "M12 12.500
 const evMap = new Map(), bodies = new Map(); // event -> { hash, comps } | null ; hash -> body
 let mapWant = new Set(), mapTimer = null;
 const mapWait = new Map(); // event -> [callbacks]
-function needMap(ev, cb) {
+function needMap(ev, cb, none) {
   const m = evMap.get(ev);
   if (m && bodies.has(m.hash)) return cb(m, bodies.get(m.hash));
-  if (m && !m.hash) return;
-  mapWait.set(ev, [...(mapWait.get(ev) || []), cb]); mapWant.add(ev);
-  clearTimeout(mapTimer); mapTimer = setTimeout(loadMaps, 120);
+  if (m && !m.hash) return none && none();
+  mapWait.set(ev, [...(mapWait.get(ev) || []), [cb, none]]); mapWant.add(ev);
+  clearTimeout(mapTimer); mapTimer = setTimeout(loadMaps, 80);
 }
+// A brand-new drop can reach the page before its map is saved, so anything not found yet is asked for again for about two minutes.
+const RETRY = [1500, 3000, 5000, 10000, 20000, 40000, 40000], mapTries = new Map();
 async function loadMaps() {
   const evs = [...mapWant].slice(0, 60); evs.forEach((e) => mapWant.delete(e));
   if (!evs.length) return;
-  const { data } = await sb.from("lc_event_map").select("event_id,hash,comps").in("event_id", evs);
-  (data || []).forEach((m) => evMap.set(m.event_id, m));
-  const hs = [...new Set((data || []).map((m) => m.hash).filter((x) => x && !bodies.has(x)))];
-  for (let i = 0; i < hs.length; i += 8) {
-    const r = await sb.from("lc_maps").select("hash,body").in("hash", hs.slice(i, i + 8));
-    (r.data || []).forEach((b) => bodies.set(b.hash, b.body));
-  }
+  try {
+    const { data } = await sb.from("lc_event_map").select("event_id,hash,comps").in("event_id", evs);
+    (data || []).forEach((m) => evMap.set(m.event_id, m));
+    const hs = [...new Set((data || []).map((m) => m.hash).filter((x) => x && !bodies.has(x)))], parts = [];
+    for (let i = 0; i < hs.length; i += 6) parts.push(hs.slice(i, i + 6));
+    await Promise.all(parts.map(async (part) => { const r = await sb.from("lc_maps").select("hash,body").in("hash", part); (r.data || []).forEach((b) => bodies.set(b.hash, b.body)); }));
+  } catch {}
   for (const ev of evs) {
-    const m = evMap.get(ev), body = m && bodies.get(m.hash);
-    if (body) { (mapWait.get(ev) || []).forEach((cb) => cb(m, body)); mapWait.delete(ev); }
+    const m = evMap.get(ev), body = m && bodies.get(m.hash), w = mapWait.get(ev) || [];
+    if (body) w.forEach(([cb]) => cb(m, body));
+    else if (m && !m.hash) w.forEach(([, none]) => none && none());
+    else {
+      const n = mapTries.get(ev) || 0;
+      if (n < RETRY.length) { mapTries.set(ev, n + 1); setTimeout(() => { mapWant.add(ev); loadMaps(); }, RETRY[n]); continue; }
+      w.forEach(([, none]) => none && none());
+    }
+    mapWait.delete(ev); mapTries.delete(ev);
   }
   if (mapWant.size) loadMaps();
 }
@@ -81,34 +90,69 @@ function applyT(c, t) {
     else if (m[1] === "translate") c.translate(n[0], n[1] || 0); else if (m[1] === "scale") c.scale(n[0], n[1] ?? n[0]); else if (m[1] === "matrix" && n.length === 6) c.transform(...n);
   }
 }
-function drawMap(cv, body, lit, W, H) {
-  const r = Math.min(3, (window.devicePixelRatio || 1) * 1.5); cv.width = W * r; cv.height = H * r; cv.style.width = W + "px"; cv.style.height = H + "px";
-  const c = cv.getContext("2d"), vb = body.vb, s = Math.min(cv.width / vb[2], cv.height / vb[3]);
-  c.setTransform(s, 0, 0, s, (cv.width - vb[2] * s) / 2 - vb[0] * s, (cv.height - vb[3] * s) / 2 - vb[1] * s);
+const pathOf = (body, i) => { const c = (body._p ||= []); if (c[i] === undefined) { try { c[i] = new Path2D(body.sh[i][2]); } catch { c[i] = null; } } return c[i]; };
+function drawMap(cv, body, lit, W, H, view = { k: 1, x: 0, y: 0 }) {
+  const r = Math.min(3, (window.devicePixelRatio || 1) * 1.5); if (cv.width !== Math.round(W * r) || cv.height !== Math.round(H * r)) { cv.width = Math.round(W * r); cv.height = Math.round(H * r); cv.style.width = W + "px"; cv.style.height = H + "px"; }
+  const c = cv.getContext("2d"), vb = body.vb, s = Math.min(cv.width / vb[2], cv.height / vb[3]) * view.k;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
+  c.setTransform(s, 0, 0, s, (cv.width - vb[2] * s) / 2 - vb[0] * s + view.x * r, (cv.height - vb[3] * s) / 2 - vb[1] * s + view.y * r);
   const col = body.sg ? { s: "#e2e4e8", x: "#111827", f: "#77914b", o: "#ffffff", g: "#d4d7dd" } : { s: "#0a6cdf", x: "#111827", f: "#77914b", o: "#ffffff", g: "#e6e9ee" };
-  const paint = ([id, k, d, t]) => {
-    let P; try { P = new Path2D(d); } catch { return; }
+  const paint = (i) => {
+    const [id, k, , t] = body.sh[i], P = pathOf(body, i); if (!P) return;
     c.save(); if (t) applyT(c, t);
     c.fillStyle = lit.has(id) ? "#d02be0" : col[k] || col.g; c.fill(P);
     c.lineWidth = lit.has(id) ? 40 : 14; c.strokeStyle = lit.has(id) ? "#d02be0" : body.sg ? "#a9aeb8" : "#ffffff"; if (k !== "o" && k !== "f") c.stroke(P); c.restore();
   };
-  body.sh.filter((x) => !lit.has(x[0])).forEach(paint); body.sh.filter((x) => lit.has(x[0])).forEach(paint);
+  body.sh.forEach((x, i) => lit.has(x[0]) || paint(i)); body.sh.forEach((x, i) => lit.has(x[0]) && paint(i)); // the dropped sections go on top
   for (const [x, y, z, str, t] of body.tx) { c.save(); if (t) applyT(c, t); c.font = `700 ${z}px Arial`; c.fillStyle = body.sg ? "#5b626e" : "#ffffff"; c.fillText(str, x, y); c.restore(); }
 }
 const io = typeof IntersectionObserver === "function" ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); e.target._draw(); } }), { rootMargin: "500px" }) : null;
-function mapBox(x, big) {
-  const box = h(big ? "div" : "button", { class: `lcf-map${big ? " big" : ""}`, type: big ? null : "button", "aria-label": big ? null : "Open the seat map" });
-  box._draw = () => needMap(x.event_id, (m, body) => {
-    const cv = h("canvas"); drawMap(cv, body, litIds(x, m, body), big ? Math.min(900, innerWidth - 48) : 168, big ? Math.min(675, innerHeight - 120) : 134);
-    box.replaceChildren(cv); box.classList.add("on");
-  });
-  if (!big) { box.onclick = () => openMap(x); io ? io.observe(box) : box._draw(); }
+function mapBox(x) {
+  const box = h("button", { class: "lcf-map", type: "button", "aria-label": "Open the seat map", onclick: () => openMap(x) });
+  box._draw = () => needMap(x.event_id, (m, body) => { const cv = h("canvas"); drawMap(cv, body, litIds(x, m, body), 168, 134); box.replaceChildren(cv); box.classList.add("on"); },
+    () => { box.replaceChildren(h("span", { text: "No seat map yet" })); box.classList.add("on", "none"); box.disabled = true; });
+  io ? io.observe(box) : box._draw();
   return box;
 }
+// The map window: move it by its title bar; drag, scroll or pinch the map itself; the ticket links stay on it.
+let mapWin = null;
 function openMap(x) {
-  const big = mapBox(x, true), bg = h("div", { class: "modal-bg lcf-zoom", role: "dialog", "aria-modal": "true", "aria-label": "Seat map" }, h("div", {}, h("div", { class: "lcf-title", text: `${x.rec.l} · ${(x.rec.secs || []).slice(0, 6).join(", ") || (x.rec.ga && x.rec.ga.s) || ""}` }), big));
-  const close = () => { bg.remove(); removeEventListener("keydown", esc); }, esc = (e) => e.key === "Escape" && close();
-  bg.onclick = close; addEventListener("keydown", esc); document.body.append(bg); big._draw();
+  mapWin?.close();
+  const r = x.rec, W = Math.min(620, innerWidth - 24), H = Math.min(430, innerHeight - 250), cv = h("canvas"), view = { k: 1, x: 0, y: 0 }, pts = new Map();
+  let body = null, lit = null, raf = 0, dist = 0;
+  const paint = () => { if (body && !raf) raf = requestAnimationFrame(() => { raf = 0; drawMap(cv, body, lit, W, H, view); }); };
+  const zoom = (f, px = 0, py = 0) => { const k = Math.min(12, Math.max(1, view.k * f)), g = k / view.k; view.x = px - (px - view.x) * g; view.y = py - (py - view.y) * g; view.k = k; if (k === 1) view.x = view.y = 0; paint(); };
+  const at = (e) => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2]; };
+  cv.addEventListener("wheel", (e) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, ...at(e)); }, { passive: false });
+  cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, at(e)); dist = 0; });
+  cv.addEventListener("pointermove", (e) => {
+    const was = pts.get(e.pointerId); if (!was) return;
+    const now = at(e); pts.set(e.pointerId, now);
+    if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (dist) zoom(d / dist, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); dist = d; return; }
+    view.x += now[0] - was[0]; view.y += now[1] - was[1]; paint();
+  });
+  for (const t of ["pointerup", "pointercancel"]) cv.addEventListener(t, (e) => { pts.delete(e.pointerId); dist = 0; });
+  cv.addEventListener("dblclick", (e) => zoom(2, ...at(e)));
+  const link = (href, text, cls) => (href ? h("a", { class: `btn ${cls || ""}`, href, target: "_blank", rel: "noopener noreferrer", text }) : null);
+  const btn = (text, label, fn) => h("button", { type: "button", class: "icon", "aria-label": label, title: label, onclick: fn, text });
+  const seats = [...(r.ga ? [h("div", { class: "lcf-seat" }, h("b", { text: r.ga.s || "General Admission" }), " ", r.ga.n ? tix(r.ga.n) : "", r.ga.p ? " · " : "", priceBit(r.ga.p, r.ga.o, r.st))] : []), ...(r.ln || []).map((l) => seatLine(l, x, null))];
+  const bar = h("div", { class: "lcf-winbar" }, h("b", { text: r.l || "Seat map" }), btn("✕", "Close the map", () => mapWin.close()));
+  const stage = h("div", { class: "lcf-stage", style: { width: W + "px", height: H + "px" } }, h("p", { class: "muted", text: "Loading the map…" }));
+  const win = h("div", { class: "lcf lcf-win", role: "dialog", "aria-label": `Seat map for ${r.l || "this event"}` }, bar, stage,
+    h("div", { class: "lcf-winzoom" }, btn("+", "Zoom in", () => zoom(1.5)), btn("−", "Zoom out", () => zoom(1 / 1.5)), btn("⟲", "Reset the map", () => zoom(0.0001))),
+    h("div", { class: "lcf-winseats" }, seats.slice(0, 30)),
+    h("div", { class: "lcf-winlinks" }, link(r.buy, `Open tickets on ${SITE[r.src] || "the ticket site"}`, "primary"), link(r.vv, "Vivid"), link(r.sh, "StubHub"), r.src !== "seatgeek" ? link(r.sk, "SeatGeek") : null));
+  const place = (l, t) => { win.style.left = Math.min(innerWidth - 80, Math.max(80 - win.offsetWidth, l)) + "px"; win.style.top = Math.min(innerHeight - 44, Math.max(0, t)) + "px"; };
+  let grab = null;
+  bar.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; bar.setPointerCapture(e.pointerId); grab = [e.clientX - win.offsetLeft, e.clientY - win.offsetTop]; });
+  bar.addEventListener("pointermove", (e) => grab && place(e.clientX - grab[0], e.clientY - grab[1]));
+  for (const t of ["pointerup", "pointercancel"]) bar.addEventListener(t, () => { if (grab) store.set("win", [win.offsetLeft, win.offsetTop]); grab = null; });
+  const esc = (e) => e.key === "Escape" && mapWin.close();
+  mapWin = { close() { win.remove(); removeEventListener("keydown", esc); mapWin = null; } };
+  addEventListener("keydown", esc); document.body.append(win);
+  const saved = store.get("win", null), l = saved ? saved[0] : (innerWidth - win.offsetWidth) / 2, t = saved ? saved[1] : Math.max(12, (innerHeight - win.offsetHeight) / 2);
+  innerWidth < 700 ? place((innerWidth - win.offsetWidth) / 2, 12) : place(Math.min(l, innerWidth - win.offsetWidth - 8), Math.min(t, Math.max(8, innerHeight - win.offsetHeight - 8)));
+  needMap(x.event_id, (m, b) => { body = b; lit = litIds(x, m, b); stage.replaceChildren(cv); paint(); }, () => stage.replaceChildren(h("p", { class: "muted", text: "Lion Checker has no seat map for this show yet." })));
 }
 
 /* ---------- one card ---------- */
@@ -365,5 +409,5 @@ export async function renderDrops(root) {
     status.className = `lcf-live ${quiet || !live ? "off" : "on"}`;
     if (Date.now() - last > (live ? 15000 : 4000)) catchUp();
   }, 1000);
-  return () => { dead = true; clearInterval(timer); document.removeEventListener("visibilitychange", vis); removeEventListener("message", direct); auto?.disconnect(); sb.removeChannel(ch); };
+  return () => { dead = true; mapWin?.close(); clearInterval(timer); document.removeEventListener("visibilitychange", vis); removeEventListener("message", direct); auto?.disconnect(); sb.removeChannel(ch); };
 }

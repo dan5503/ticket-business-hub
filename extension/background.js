@@ -436,9 +436,11 @@ async function runMaps() {
         if (res && res.body && res.body.sh.length) { body = { ...res.body, names }; hash = await sha(JSON.stringify(body)); }
       } else if (m.status >= 500 || m.status === 429) { mapSeen.delete(id); await wait(5000); continue; }
       const cm = comps && comps.labels && Object.keys(comps.labels).length ? { labels: comps.labels, comps: comps.comps } : null;
+      if (!hash && m.headers.get('x-geometry-pending')) { mapSeen.delete(id); setTimeout(() => queueMaps([id]), 8000); continue; } // still being prepared on their side
+      if (!hash) mapSeen.delete(id); // no map today: the hub asks again later
       await rpc('lc_map_with_key', { p_event: id, p_hash: hash, p_body: body, p_comps: cm && JSON.stringify(cm).length < 400000 ? cm : null });
     } catch (e) { mapSeen.delete(id); }
-    await wait(400);
+    await wait(mapQ.length > 5 ? 400 : 50);
   }
   mapBusy = false;
 }
