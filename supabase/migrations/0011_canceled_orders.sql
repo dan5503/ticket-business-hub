@@ -1,0 +1,2 @@
+-- Applied as migration "canceled_orders_stop_counting": table canceled_orders, sales.canceled_at (hidden by a restrictive
+-- read policy), view sales_counted used by background jobs, inventory_live skips canceled orders, RPC canceled_sales().

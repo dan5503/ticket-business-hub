@@ -474,10 +474,19 @@ const TABVIEWS = {
       ["order_number", "Order", "", (r) => h("div", {}, h("span", { class: "num", text: r.order_number || "—" }), h("span", { class: "sub", text: [r.purchase_date && `bought ${dayLabel(r.purchase_date)}`, r.order && r.order.bought_on, r.order && r.order.card].filter(Boolean).join(" · ") }))],
     ], pageRows, { sortState: UI.salesSort, onSort: paint });
     const cols = [["day", "Sold date"], ["artist", "Artist"], ["event_date", "Show date"], ["venue", "Venue"], ["city", "City"], ["section", "Section"], ["row_name", "Row"], ["seats", "Seats"], ["quantity", "Tickets"], ["total_sale", "Total"], ["total_cost", "Cost"], ["profit", "Profit"], ["roi", "ROI"], ["cost_per", "Cost per"], ["sold_per", "Sold per"], ["marketplace", "Sold on"], ["account", "Account"], ["order_number", "Order #"]];
+    // canceled sales are kept, but no total anywhere counts them
+    const gone = h("div", {});
+    if (CFG.inventory) sb.rpc("canceled_sales").then(({ data }) => {
+      if (!data?.length) return;
+      gone.replaceChildren(h("details", { class: "mt" }, h("summary", { class: "muted", text: `Canceled · ${plural(data.length, "sale")} not counted in any total` }), table([
+        ["sold_date", "Sold", "", (r) => fmtDate(r.sold_date)], ["artist", "Artist", "", (r) => h("div", {}, r.artist, h("span", { class: "sub", text: r.venue || "" }))], ["event_date", "Show date", "", (r) => fmtDate(r.event_date)],
+        ["quantity", "Tickets", "", (r) => [`${r.quantity}×`, r.section && `Sec ${r.section}`, r.row_name && `Row ${r.row_name}`].filter(Boolean).join(" · ")], ["total_sale", "Total", "r", (r) => h("s", { class: "muted", text: money(Number(r.total_sale)) })],
+        ["profit", "Profit", "r", (r) => h("s", { class: "muted", text: money(Number(r.profit)) })], ["order_number", "Order", "", (r) => r.order_number || "—"], ["reason", "Why", "", (r) => r.reason || "Canceled"]], data)));
+    }).catch(() => {});
     return card(`Sales data · ${fmtInt(rows.length)} of ${fmtInt(ALL.length)}`, h("div", {}, tbl,
       h("div", { class: "pager" }, h("span", { text: `Page ${UI.salesPage + 1} of ${pages}` }),
         h("button", { class: "icon", disabled: UI.salesPage === 0, onclick: () => { UI.salesPage--; paint(); } }, "Previous"),
-        h("button", { class: "icon", disabled: UI.salesPage >= pages - 1, onclick: () => { UI.salesPage++; paint(); } }, "Next"))),
+        h("button", { class: "icon", disabled: UI.salesPage >= pages - 1, onclick: () => { UI.salesPage++; paint(); } }, "Next")), gone),
       h("button", { type: "button", class: "icon", onclick: () => exportCsv(cols, sorted, "sales") }, "Export CSV"));
   },
 
