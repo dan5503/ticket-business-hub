@@ -1,4 +1,5 @@
 -- Vivid Seats get-in (lowest ticket) for each show at the venues in the Ticketmaster deals list.
+-- Vivid sometimes sends a base price above the all-in one; those are ignored.
 -- base = price before Vivid's fees (what the "VividSeats Base Price" extension shows and what every verdict uses); aip = all-in.
 create table private.vivid_venues (id bigint primary key, n text not null);
 create index vivid_venues_n on private.vivid_venues (n);
@@ -84,7 +85,7 @@ begin
 end $$;
 
 create function private.vivid_one(o uuid, p_d date, p_t text, p_n text, p_c text, p_k text) returns jsonb language sql stable security definer set search_path = '' as $$
-  select jsonb_strip_nulls(jsonb_build_object('b', s.base, 'a', s.aip, 'm', s.med, 'q', s.tickets, 'p', s.path, 'at', s.at))
+  select jsonb_strip_nulls(jsonb_build_object('b', case when s.aip is null or s.base <= s.aip then s.base end, 'a', s.aip, 'm', s.med, 'q', s.tickets, 'p', s.path, 'at', s.at))
   from public.vivid_shows s where s.owner_id = o and s.d = p_d and s.at > now() - interval '7 days'
     and case when length(private.norm(p_n)) >= 3 and (' ' || s.nk || ' ') like ('% ' || regexp_replace(private.norm(p_n), '^the ', '') || ' %') then s.ck = private.norm(p_c) or p_c is null or exists (select 1 from private.vivid_map m where m.owner_id = o and m.k = p_k and m.vid = s.vid and m.ok)
       else s.t = p_t and (select count(*) = 1 and bool_and(m.vid = s.vid) from private.vivid_map m where m.owner_id = o and m.k = p_k and m.ok) end
