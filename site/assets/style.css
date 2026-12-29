@@ -1211,3 +1211,5 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .gl-q { white-space: nowrap; color: var(--text-2); } .gl-q.big { color: #2bd68f; font-weight: 700; }
 .gl-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } .gl-add input[type=text] { flex: 1 1 220px; min-width: 0; }
 @media (max-width: 760px) { .gl-buy { grid-template-columns: minmax(0, 1fr) auto; } .gl-buy .seg { grid-column: 1 / -1; } }
+.gl-grid > .card { margin: 0; } .gl .gl-bar, .gl-mini .gl-bar { width: 100%; max-width: none; } .gl-ms { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); } .gl-ms:has(> :nth-child(12)) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.gl .card-title { flex: 1 1 200px; } .gl-add input[type=date] { width: auto; flex: none; } .gl-add button { flex: none; } .gl-buys { margin-top: 10px; }
