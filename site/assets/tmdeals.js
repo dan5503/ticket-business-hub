@@ -1,7 +1,7 @@
 // Live list of Ticketmaster's own deals page (2-for-1, 4-packs, code offers). The extension reads it every 4 hours.
 // One line per show and venue; click it for every date, both sales histories (yours and PLT, kept apart), the market check, and your Play / Watch / Pass.
 import { sb, h, toast, niceError, fmtInt, fmtMoney, fmtDate, copyText } from "./common.js";
-import { loadMarket, marketSlot, marketLine, vividPrice, vividUrl, watchMarket, searchName } from "./market.js";
+import { loadMarket, marketSlot, marketLine, vividPrice, vividBtn, watchMarket, searchName } from "./market.js";
 
 const OFFER = { "2for1": { t: "2 for 1", code: "TMN241", tip: "Buy two, pay for one, with this code (fees not included)" }, "4pack": { t: "4-Pack", tip: "Pick the Me+3 or 4-Pack ticket type at checkout. The saving varies by show." }, TMNTX: { t: "Up to 50% off", code: "TMNTX", tip: "Use this passcode. The saving varies by show." } };
 const MARK = { play: ["✓", "good", "Play"], watch: ["◉", "warn", "Keep an eye on"], pass: ["✕", "bad", "Pass"] };
@@ -92,13 +92,15 @@ export async function renderTmDeals(box) {
     const v = hits[r.id]?.vv, b = h("button", { type: "button", class: "small ghost" }, v ? "Refresh" : "Check Vivid now");
     b.onclick = async () => { b.disabled = true; const { error } = await sb.rpc("vivid_ask", { p_id: r.id }); if (error) { b.disabled = false; return toast(niceError(error), "error"); } const { data: until } = await sb.rpc("vivid_paused"); if (until) { b.textContent = `Vivid checks are paused until ${new Date(until).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}. Use the link for now.`; return; }
       window.postMessage({ type: "hub-vivid-go" }, location.origin); b.textContent = "Asked. If Vivid lists it, the price fills in by itself."; };
-    return h("div", { class: "mk-line" }, h("b", { text: "Vivid get-in" }), v?.b ? [h("b", { class: "up", text: fmtMoney(n(v.b)) }), h("span", { class: "muted", text: "before fees" }), v.a ? h("span", { text: `all-in ${fmtMoney(n(v.a))}` }) : "", v.q ? h("span", { text: `${fmtInt(v.q)} tickets listed` }) : "", h("span", { class: "muted", text: `for ${fmtDate(day(r))}, checked ${ago(v.at)}` })] : h("span", { class: "muted", text: "No price saved for this show yet." }), h("a", { href: vividUrl(v, g.name), target: "_blank", rel: "noopener noreferrer", text: "Open on Vivid ↗" }), b);
+    return h("div", { class: "mk-line" }, h("b", { text: "Vivid get-in" }), v?.b ? [h("b", { class: "up", text: fmtMoney(n(v.b)) }), h("span", { class: "muted", text: "before fees" }), v.a ? h("span", { text: `all-in ${fmtMoney(n(v.a))}` }) : "", v.q ? h("span", { text: `${fmtInt(v.q)} tickets listed` }) : "", h("span", { class: "muted", text: `for ${fmtDate(day(r))}, checked ${ago(v.at)}` })] : h("span", { class: "muted", text: "No price saved for this show yet." }), b);
   }
   function detail(g, x, m) {
     const { r } = g, best = g.rows.find((q) => q.id === g.m?.id) || g.rows.find((q) => hits[q.id]);
     const note = h("input", { value: m?.note || "", placeholder: "Your note…", maxlength: "1000", "aria-label": `Note on ${g.name}`, onchange: (e) => { UI.stay.add(g.k); setMark(g, null, e.target.value.trim()); } });
     const kv = (k, ...v) => h("div", {}, h("small", { text: k }), h("span", {}, v));
+    const shown = best || r;
     return h("div", { class: "tl-detail" },
+      h("div", { class: "tl-links" }, shown.url ? h("a", { class: "btn small primary", href: shown.url, target: "_blank", rel: "noopener noreferrer", text: "Ticketmaster ↗" }) : "", vividBtn(hits[shown.id]?.vv, g.name)),
       h("div", { class: "tl-kv" }, kv("Listed price", Number.isFinite(g.lo) ? (g.hi > g.lo ? `${fmtMoney(g.lo)} to ${fmtMoney(g.hi)}` : fmtMoney(g.lo)) : "not shown"),
         kv("Offer", g.offers.map((o) => OFFER[o] && h("button", { type: "button", class: "code", title: OFFER[o].tip, disabled: !OFFER[o].code, onclick: () => copyText(OFFER[o].code, `Copied ${OFFER[o].code}`) }, OFFER[o].t + (OFFER[o].code ? ` · ${OFFER[o].code}` : "")))),
         g.m?.avg ? kv("Average resale sale", fmtMoney(g.m.avg)) : "", r.sp ? kv("Spotify listeners", r.sp >= 1e6 ? `${(r.sp / 1e6).toFixed(1)}M` : `${Math.round(r.sp / 1e3)}K`) : "", r.genre ? kv("Type", r.genre) : "", r.onsale_at ? kv("On sale since", fmtDate(r.onsale_at.slice(0, 10))) : ""),

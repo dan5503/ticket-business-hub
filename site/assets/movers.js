@@ -1,7 +1,7 @@
 // "Selling, seats left": shows moving on resale while primary still has tickets.
 // Built from every DataIQ/TicketMetric answer already saved, so opening it never spends a search.
 import { sb, h, fmtMoney, fmtInt, fmtDate, toast, niceError } from "./common.js";
-import { vividPrice, vividUrl, watchMarket } from "./market.js";
+import { vividPrice, vividBtn, watchMarket } from "./market.js";
 
 const MARK = { play: ["✓", "good", "Play"], watch: ["◉", "warn", "Keep an eye on"], pass: ["✕", "bad", "Pass"] };
 const UI = { mark: "open", sort: ["best", -1], open: null, q: "" };
@@ -36,7 +36,7 @@ export async function renderMovers(box) {
       h("div", { class: "tl-kv" }, kv("Primary", r.hi > r.lo ? `${fmtMoney(n(r.lo))} to ${fmtMoney(n(r.hi))}` : fmtMoney(n(r.lo))), kv("Primary seats left", fmtInt(r.left_n)), r.sh ? kv("StubHub from", usd(r.sh)) : "", r.sg ? kv("SeatGeek from", usd(r.sg)) : "", r.tmr ? kv("Ticketmaster resale from", usd(r.tmr)) : "",
         kv("Average resale sale", usd(r.avg7)), kv("Sold on resale", `${fmtInt(r.s3 || 0)} in 3 days, ${fmtInt(r.s7)} in 7, ${fmtInt(r.s30 || 0)} in 30`), kv("Listed on resale", fmtInt(r.listed || 0))),
       h("p", { class: "muted small", text: "Before you buy: open Ticketmaster and check which seats are left, since the count can be mostly VIP or platinum. The average sale covers better seats too, so compare the same level on Vivid." }),
-      h("div", { class: "tl-foot" }, r.url ? h("a", { class: "btn small", href: r.url, target: "_blank", rel: "noopener noreferrer", text: "Ticketmaster ↗" }) : "", h("a", { class: "btn small ghost", href: vividUrl(r.vv, r.name), target: "_blank", rel: "noopener noreferrer", text: "Vivid ↗" }),
+      h("div", { class: "tl-foot" }, r.url ? h("a", { class: "btn small", href: r.url, target: "_blank", rel: "noopener noreferrer", text: "Ticketmaster ↗" }) : "", vividBtn(r.vv, r.name),
         h("small", { class: "muted", text: `Checked ${ago(r.at)}${r.vv?.at ? `, Vivid ${ago(r.vv.at)}` : ""}` })));
   }
   function row(r) {

@@ -7,6 +7,7 @@ import { sb, h, fetchAll, fmtInt, fmtDate, fmtMoney, toast, niceError, todayISO 
 import { arrange } from "./layout.js";
 import { renderTmDeals } from "./tmdeals.js";
 import { renderMovers } from "./movers.js";
+import { vividBtn } from "./market.js";
 
 const MAILBOX = "danielbehman@primelioninc.com";
 const UI = { tab: "presale", show: 60, dtab: "active", dshow: 40, stab: "open", sshow: 60, sort: { presales: "smart", deals: "newest", signups: "smart" } };
@@ -275,6 +276,7 @@ async function renderInbox(root, mode) {
       h("div", { class: "deal-actions" },
         ok(e.buy_link) ? h("a", { class: "btn small primary", href: e.buy_link, target: "_blank", rel: "noopener noreferrer", text: `Buy on ${siteOf(e)} ↗` })
           : h("a", { class: "btn small", href: `https://www.ticketmaster.com/search?q=${encodeURIComponent([title, e.city].filter(Boolean).join(" "))}`, target: "_blank", rel: "noopener noreferrer", title: "No event page found yet, so this searches Ticketmaster", text: "Search Ticketmaster ↗" }),
+        isCash(e) ? "" : vividBtn(null, e.artists?.length === 1 ? e.artists[0] : title), // several acts in one email: search the event name
         ok(e.link) ? h("a", { class: "btn small ghost", href: e.link, target: "_blank", rel: "noopener noreferrer", title: "The offer link from the email", text: "Offer ↗" }) : "",
         h("a", { class: "btn small ghost", href: `https://mail.google.com/mail/?authuser=${encodeURIComponent(MAILBOX)}#all/${encodeURIComponent(e.gmail_id)}`, target: "_blank", rel: "noopener noreferrer", text: "Email" }),
         h("button", { type: "button", class: "star", "aria-pressed": String(e.pinned), "aria-label": e.pinned ? "Unpin" : "Pin", text: e.pinned ? "★" : "☆", onclick: () => setFlag(e, "pinned", !e.pinned) }),

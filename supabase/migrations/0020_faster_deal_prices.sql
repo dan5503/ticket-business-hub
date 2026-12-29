@@ -1,0 +1,1 @@
+-- private.market_one and private.vivid_one normalise the name once per deal instead of once per candidate row. Applied 2026-12-29 as faster_deal_prices.

@@ -262,6 +262,27 @@ const plt = makePortfolio({ base: "plt", table: "plt_sales_clean", tabs: PLT_TAB
 
 /* ---------- routing ---------- */
 const views = { goals: renderGoals, search: renderSearch, today: renderToday, codes: renderCodes, logins: renderVault, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, drops: renderDrops, discord: renderDiscord, links: renderLinks, dataiq: renderDataiq, shows: renderShows, lookup: renderLookup, sheet: renderSheet, calls: renderCalls, metrics: renderMetrics, market: renderLookup };
+// The hub stays open for days, so it looks for a newer version every 10 minutes and when you come back to it.
+// It switches over the next time you change pages or return to the tab, never while you're typing.
+let update = null;
+{
+  const bar = h("div", { class: "big-bar worth hidden", role: "status" }); orderBar.after(bar);
+  const loaded = Date.parse(document.lastModified) || Date.now();
+  let ready = 0, checked = 0;
+  const go = () => { try { if (sessionStorage.getItem("hub-ver") === String(ready)) return false; sessionStorage.setItem("hub-ver", String(ready)); } catch {} location.reload(); return true; };
+  const typing = () => { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
+  const check = async () => {
+    if (ready || Date.now() - checked < 60000) return; checked = Date.now();
+    try {
+      const at = Date.parse((await fetch("app.html", { method: "HEAD", cache: "no-store" })).headers.get("last-modified"));
+      if (!(at > loaded + 5000) || Date.now() - at < 11 * 60000) return; // browsers may keep the old files for 10 minutes after an update
+      ready = at; update = () => !typing() && go();
+      bar.replaceChildren(h("b", { text: "The hub was updated" }), h("span", { text: "It switches over when you change pages." }), h("button", { type: "button", class: "small", text: "Update now", onclick: () => { try { sessionStorage.removeItem("hub-ver"); } catch {} go(); } })); bar.classList.remove("hidden");
+    } catch {}
+  };
+  setInterval(check, 10 * 60000); setTimeout(check, 15000);
+  addEventListener("visibilitychange", async () => { if (document.visibilityState !== "visible") return; await check(); if (update) update(); });
+}
 let cleanup = null, lastKey = "", seq = 0, page = null;
 // Pages you've opened stay in memory. Going back to one shows it instantly; if it's more than 2 minutes old it
 // quietly refreshes in the background and swaps in when ready. A new sale marks every kept page as old.
@@ -272,6 +293,7 @@ async function draw(key, root, rest) {
   return key === "p" ? mine.renderPortfolio(root, rest) : key === "plt" ? plt.renderPortfolio(root, rest) : views[key](root, rest);
 }
 async function route() {
+  if (update && update()) return;
   const my = ++seq;
   const hash = decodeURIComponent(location.hash.slice(1));
   const [top, ...rest] = hash.split("/");
