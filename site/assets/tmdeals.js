@@ -7,14 +7,14 @@ const OFFER = { "2for1": { t: "2 for 1", code: "TMN241", tip: "Buy two, pay for 
 const MARK = { play: ["✅ Play", "good"], watch: ["👀 Keep an eye on", "warn"], pass: ["✕ Pass", "bad"], seen: ["Looked at", ""] };
 const VERDICT = { good: ["Worth a look", "good"], maybe: ["Mixed", "warn"], few: ["Only 1 or 2 sales", ""], weak: ["Weak history", "bad"], none: ["No history", ""] };
 const UI = { mark: "new", verdict: "all", major: "All", offer: "all", when: "all", state: "", q: "", sort: "best", show: 40, open: new Set() };
-const FEES = 1.2; // rough: listed prices leave fees out
+const FEES = 0.27; // measured against TicketMetric's all-in prices: fees add about 27% of the listed price, and 2-for-1 does not discount them
 const n = (v) => (v == null ? null : Number(v));
 const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)} days ago`; };
 const day = (r) => r.local_at.slice(0, 10), clock = (r) => { const [H, M] = r.local_at.slice(11, 16).split(":").map(Number); return `${H % 12 || 12}:${String(M).padStart(2, "0")} ${H < 12 ? "AM" : "PM"}`; };
 export const keyOf = (r) => `${(r.artists[0] || r.name).toLowerCase()}|${(r.venue || "").toLowerCase()}`;
 
 // cheapest ticket after the offer, with fees. Only 2-for-1 has a known saving; for the others this is the full listed price.
-export const estCost = (r) => (r.lo ? r.lo * (r.offers.includes("2for1") ? 0.5 : 1) * FEES : null);
+export const estCost = (r) => (r.lo ? r.lo * ((r.offers.includes("2for1") ? 0.5 : 1) + FEES) : null);
 export function judge(rows) {
   const x = rows.find((r) => r.h)?.h, est = Math.min(...rows.map((r) => estCost(r) ?? Infinity)), cost = Number.isFinite(est) ? est : null;
   const own = rows.some((r) => r.held || r.here);
@@ -55,7 +55,7 @@ export async function renderTmDeals(box) {
       h("div", { class: "tmd-facts" },
         h("span", {}, h("b", { text: g.rows.length === 1 ? `${fmtDate(day(r))}, ${clock(r)}` : `${g.rows.length} dates` }), g.rows.length > 1 ? ` · ${fmtDate(day(r))} to ${fmtDate(day(g.rows.at(-1)))}` : ""),
         Number.isFinite(g.lo) ? h("span", {}, "Listed ", h("b", { text: g.hi > g.lo ? `${fmtMoney(g.lo)} to ${fmtMoney(g.hi)}` : fmtMoney(g.lo) })) : h("span", { class: "muted", text: "No price listed" }),
-        j.cost ? h("span", { title: "Cheapest listed ticket after the offer, plus about 20% fees" }, "About ", h("b", { text: fmtMoney(j.cost) }), " with fees") : "",
+        j.cost ? h("span", { title: "Cheapest listed ticket after the offer, plus about 27% fees. Fees are not discounted." }, "About ", h("b", { text: fmtMoney(j.cost) }), " with fees") : "",
         r.sp ? h("span", {}, h("b", { text: r.sp >= 1e6 ? `${(r.sp / 1e6).toFixed(1)}M` : `${Math.round(r.sp / 1e3)}K` }), " Spotify listeners") : "", r.onsale_at ? h("span", { class: "muted", text: `On sale since ${fmtDate(r.onsale_at.slice(0, 10))}` }) : "",
         r.genre ? h("span", { class: "muted", text: r.genre }) : "",
         g.offers.map((o) => OFFER[o] && h("button", { type: "button", class: "code", title: OFFER[o].tip, disabled: !OFFER[o].code, onclick: () => copyText(OFFER[o].code, `Copied ${OFFER[o].code}`) }, OFFER[o].t + (OFFER[o].code ? ` · ${OFFER[o].code}` : "")))),
