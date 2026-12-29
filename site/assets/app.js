@@ -7,6 +7,7 @@ import { renderLinks } from "./links.js";
 import { renderSpotify } from "./spotify.js";
 import { renderLearning } from "./learning.js";
 import { renderGoals } from "./goals.js";
+import { startPush, pushLine } from "./push.js";
 import { renderDeals, renderPresales, renderSignups } from "./deals.js";
 import { renderDrops } from "./drops.js";
 import { renderCodes, loadQuickCodes, netClass, mountCardButton } from "./codes.js";
@@ -185,6 +186,7 @@ function paintPanel() {
         h("div", { class: "a", text: `${b.score >= 75 ? "🔥 " : ""}${(b.artists || [])[0] || b.subject}` }),
         h("div", { class: "p up", text: String(b.score) }),
         h("div", { class: "m", text: b.subject || "" })))] : []),
+    pushLine(),
     h("div", { class: "notes-head" }, h("b", { text: "New sales" }), h("span", { class: "spacer" }), soundBtn, deskBtn),
     ...(notes.length ? notes.slice(0, 40).map((n) => {
       const up = n.profit >= 0;
@@ -339,7 +341,9 @@ startSortableTables();
 // and coming back after 30+ minutes away also starts you on Today.
 {
   const nav = performance.getEntriesByType?.("navigation")?.[0]?.type;
-  if (nav !== "reload" && location.hash && !location.hash.startsWith("#today")) history.replaceState(null, "", "#today");
+  const go = new URLSearchParams(location.search).get("go"); // opened from a notification
+  if (/^[a-z0-9/-]+$/i.test(go || "")) history.replaceState(null, "", `${location.pathname}#${go}`);
+  else if (nav !== "reload" && location.hash && !location.hash.startsWith("#today")) history.replaceState(null, "", "#today");
   let hiddenAt = 0;
   addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") hiddenAt = Date.now();
@@ -348,3 +352,4 @@ startSortableTables();
 }
 addEventListener("hashchange", route);
 route();
+startPush();

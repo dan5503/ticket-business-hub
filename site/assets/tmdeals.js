@@ -1,6 +1,7 @@
 // Live list of Ticketmaster's own deals page (2-for-1, 4-packs, code offers). The extension reads it every 4 hours.
 // One line per show and venue; click it for every date, both sales histories (yours and PLT, kept apart), the market check, and your Play / Watch / Pass.
 import { sb, h, toast, niceError, fmtInt, fmtMoney, fmtDate, copyText } from "./common.js";
+import { pushLine } from "./push.js";
 import { loadMarket, marketSlot, marketLine, vividPrice, vividBtn, watchMarket, searchName } from "./market.js";
 
 const OFFER = { "2for1": { t: "2 for 1", code: "TMN241", tip: "Buy two, pay for one, with this code (fees not included)" }, "4pack": { t: "4-Pack", tip: "Pick the Me+3 or 4-Pack ticket type at checkout. The saving varies by show." }, TMNTX: { t: "Up to 50% off", code: "TMNTX", tip: "Use this passcode. The saving varies by show." } };
@@ -30,7 +31,8 @@ export function judge(rows, c) {
 
 const numbers = (old = {}) => sb.rpc("tm_deals_market").then((r) => r.data || old, () => old); // DataIQ and TicketMetric for every live deal we have them for
 
-export async function renderTmDeals(box) {
+export async function renderTmDeals(box, mark) {
+  if (mark) UI.mark = mark;
   box.replaceChildren(h("p", { class: "muted", text: "Loading live deals…" }));
   const [list, st, mk, checks, nums] = await Promise.all([sb.rpc("tm_deals_list"), sb.from("tm_deals_state").select("*").maybeSingle(), sb.from("tm_marks").select("k,mark,note,at,paid"), loadMarket().catch(() => []), numbers()]);
   if (list.error) throw list.error;
@@ -123,6 +125,7 @@ export async function renderTmDeals(box) {
       h("div", { class: "tl-foot" }, note, paid, m ? h("small", { class: "muted", text: `${m.mark === "seen" ? "Looked at" : `Marked ${MARK[m.mark][2]}`} ${ago(m.at)}` }) : ""));
   }
 
+  let alerts = null;
   const top = h("div", { class: "tmd-status" }), bar = h("div", {}), out = h("div", { class: "tl" });
   const sel = (label, k, opts) => { const e = h("select", { class: "auto-w", "aria-label": label }, opts.map(([v, t]) => h("option", { value: v, text: t, selected: UI[k] === v }))); e.onchange = () => { UI[k] = e.value; UI.show = 60; paint(); }; return e; };
   const search = h("input", { type: "search", value: UI.q, placeholder: "Search artist, team, venue, city…", "aria-label": "Search deals", oninput: () => { UI.q = search.value; UI.show = 60; paint(); } });
@@ -136,6 +139,8 @@ export async function renderTmDeals(box) {
     const shown = sorted(pick(UI.mark));
     bar.replaceChildren(h("div", { class: "seg", role: "group", "aria-label": "Your marks" }, tabs.map(([k, t]) => h("button", { type: "button", class: UI.mark === k ? "on" : "", onclick: () => { UI.mark = k; UI.show = 60; UI.open = null; UI.stay.clear(); paint(); } }, `${t} ${fmtInt(pick(k).length)}`))));
     const head = h("div", { class: "tl-row tl-head" }, COLS.slice(0, 10).map(([k, t, , d, tip]) => h("button", { type: "button", class: `tl-h-${k} ${UI.sort[0] === k ? "on" : ""}`, title: tip || `Sort by ${t.toLowerCase()}`, onclick: () => { UI.sort = UI.sort[0] === k ? [k, -UI.sort[1]] : [k, d]; paint(); } }, t, UI.sort[0] === k ? (UI.sort[1] > 0 ? " ▲" : " ▼") : "")), h("span", { text: "Mark" }));
+    if (UI.mark === "watch") { alerts ||= pushLine(); }
+    out.before(...(alerts ? [alerts] : [])); if (alerts) alerts.classList.toggle("hidden", UI.mark !== "watch");
     out.replaceChildren(...(shown.length ? [head, ...shown.slice(0, UI.show).map(row)] : [h("p", { class: "muted tl-empty", text: groups.length ? "Nothing here with these filters." : "The first list is on its way. It needs Chrome open on your computer." })]), shown.length > UI.show ? h("button", { type: "button", class: "tl-more", onclick: () => { UI.show += 60; paint(); } }, `Show more (${fmtInt(shown.length - UI.show)} left)`) : "");
     const on = ["verdict", "major", "offer", "when", "state"].filter((k) => !["all", "All", ""].includes(UI[k])).length; fbtn.textContent = on ? `Filters (${on})` : "Filters";
   }
