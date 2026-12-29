@@ -5,6 +5,7 @@
 //   Deals: discounts, promo codes, BOGO, free tickets, with the Ticketmaster/AXS/SeatGeek page to use them on.
 import { sb, h, fetchAll, fmtInt, fmtDate, fmtMoney, toast, niceError, todayISO } from "./common.js";
 import { arrange } from "./layout.js";
+import { renderTmDeals } from "./tmdeals.js";
 
 const MAILBOX = "danielbehman@primelioninc.com";
 const UI = { tab: "presale", show: 60, dtab: "active", dshow: 40, stab: "open", sshow: 60, sort: { presales: "smart", deals: "newest", signups: "smart" } };
@@ -22,7 +23,22 @@ function until(iso) {
 }
 
 export const renderPresales = (root) => renderInbox(root, "presales");
-export const renderDeals = (root) => renderInbox(root, "deals");
+// Deals has two sources: Ticketmaster's own live deals page, and offers from your inbox
+let source = "live"; try { source = localStorage.getItem("hub-deals-src") || "live"; } catch {}
+export async function renderDeals(root) {
+  const box = h("div", {}), tabs = h("div", { class: "vt-tabs tmd-src" });
+  let stop = null, turn = 0;
+  async function show() {
+    const my = ++turn; if (typeof stop === "function") stop(); stop = null;
+    tabs.replaceChildren(...[["live", "Live on Ticketmaster"], ["email", "From your email"]].map(([k, t]) => h("button", { type: "button", class: source === k ? "on" : "", "aria-pressed": String(source === k), onclick: () => { source = k; try { localStorage.setItem("hub-deals-src", k); } catch {} show(); } }, t)));
+    const el = h("div", {}); box.replaceChildren(el);
+    try { const s = source === "live" ? await renderTmDeals(el) : await renderInbox(el, "deals"); if (my === turn) stop = s; else if (typeof s === "function") s(); }
+    catch (e) { if (my === turn) el.replaceChildren(h("p", { class: "down", text: niceError(e) })); }
+  }
+  root.replaceChildren(tabs, box);
+  await show();
+  return () => { turn++; if (typeof stop === "function") stop(); };
+}
 export const renderSignups = (root) => renderInbox(root, "signups");
 
 async function renderInbox(root, mode) {

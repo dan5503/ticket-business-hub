@@ -8,5 +8,6 @@ window.addEventListener('message', (e) => {
 });
 // "Check market" was pressed in the hub: look for it right away instead of at the next minute
 window.addEventListener('message', (e) => { if (e.source === window && e.origin === location.origin && e.data && (e.data.type === 'hub-market-go' || e.data.type === 'hub-shows-go')) chrome.runtime.sendMessage({ type: e.data.type === 'hub-shows-go' ? 'dpNow' : 'marketNow' }).catch(() => {}); });
+window.addEventListener('message', (e) => { if (e.source === window && e.origin === location.origin && e.data && e.data.type === 'hub-tmd-go') chrome.runtime.sendMessage({ type: 'tmdNow' }).catch(() => {}); });
 // live Lion Checker items, handed to the open hub page the moment the extension sees them
 chrome.runtime.onMessage.addListener((m) => { if (m && m.type === 'lcfRows') window.postMessage({ type: 'lcf-rows', rows: m.rows }, location.origin); });

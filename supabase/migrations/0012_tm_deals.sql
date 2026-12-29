@@ -1,0 +1,2 @@
+-- Applied as "ticketmaster_deals" and "tm_deals_better_matching": tables tm_deals, tm_deals_state, tm_marks (play/watch/pass/seen + note);
+-- RPCs tmd_save_with_key (extension), tm_deals_list (hub: live deals with own and PLT history, holdings, same-show sales, Spotify listeners).

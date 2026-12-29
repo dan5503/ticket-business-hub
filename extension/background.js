@@ -628,6 +628,47 @@ async function keepDiscord() {
 }
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') keepDiscord(); });
 
+/* ---------- Ticketmaster deals page: the public list of 2-for-1, 4-pack and code offers ----------
+   Every 4 hours a background tab opens the deals page, reads its four lists the way the page itself does, and closes.
+   If Ticketmaster turns it away or shows a check, it stops for 24 hours. It never signs in, searches or buys. */
+const TMD_LISTS = [[48, null], [55, '2for1'], [58, '4pack'], [176, 'TMNTX']], TMD_EVERY = 4 * 3600000;
+let tmdBusy = false;
+async function tmDeals(force) {
+  if (tmdBusy) return; tmdBusy = true;
+  let tab = null;
+  try {
+    const { tmdAt = 0, tmdPause = 0 } = await chrome.storage.local.get(['tmdAt', 'tmdPause']);
+    if (Date.now() < tmdPause || Date.now() - tmdAt < (force ? 20 * 60000 : TMD_EVERY)) return;
+    await chrome.storage.local.set({ tmdAt: Date.now() });
+    tab = await chrome.tabs.create({ url: 'https://www.ticketmaster.com/ticketdeals', active: false, pinned: true });
+    await new Promise((res) => { const f = (id, info) => { if (id === tab.id && info.status === 'complete') { chrome.tabs.onUpdated.removeListener(f); res(); } }; chrome.tabs.onUpdated.addListener(f); setTimeout(res, 45000); });
+    await wait(3000);
+    const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', args: [TMD_LISTS], func: async (lists) => {
+      const nap = (ms) => new Promise((r) => setTimeout(r, ms)), el = document.createElement('textarea'), dec = (v) => { el.innerHTML = String(v ?? ''); return el.value.trim(); };
+      const out = new Map(), offer = (t) => (/2 for 1/i.test(t) ? '2for1' : /4-pack/i.test(t) ? '4pack' : /TMNTX/i.test(t) ? 'TMNTX' : null); let bad = null;
+      for (const [id, tag] of lists) {
+        if (out.size) await nap(4000);
+        let j = null; try { const r = await fetch('/json/search/microsite/event/national?site_tmpl=STYLE_C&page_id=' + id, { credentials: 'include', signal: AbortSignal.timeout(60000) }); if (r.status !== 200) { bad = r.status; break; } j = await r.json(); } catch (e) { bad = bad || 'no list came back'; break; }
+        for (const x of (j && j.response && j.response.docs) || []) {
+          if (x.VenueCountry && !/^(US|CA)$/.test(x.VenueCountry)) continue;
+          const o = tag || offer(x.OfferDescription || ''), had = out.get(x.EventId);
+          if (had) { if (o && !had.offers.includes(o)) had.offers.push(o); continue; }
+          const pr = String(x.PriceRange || '').split('-').map((v) => parseFloat(v)), at = x.PostProcessedData && x.PostProcessedData.LocalEventDate;
+          if (!at || !x.EventId) continue;
+          out.set(x.EventId, { id: x.EventId, name: dec(x.EventName || x.ShortEventName), artists: (x.AttractionName || []).map(dec).filter(Boolean).slice(0, 6), genre: dec((x.MinorGenre || [])[0] || (x.Genre || [])[0]), major: dec((x.MajorGenre || [])[0]), venue: dec(x.VenueName), city: dec(x.VenueCity), state: x.VenueState || '', at, lo: pr[0] > 0 ? pr[0] : null, hi: pr[1] > 0 ? pr[1] : pr[0] > 0 ? pr[0] : null, offers: o ? [o] : [], onsale: /^\d{4}-/.test(x.OnsaleOn || '') ? x.OnsaleOn : null });
+        }
+      }
+      return { bad, rows: [...out.values()] };
+    } });
+    const r = (res && res.result) || { bad: 'the page did not load', rows: [] };
+    if ([401, 403, 429].includes(r.bad)) await chrome.storage.local.set({ tmdPause: Date.now() + 24 * 3600000 });
+    // a half-read list would make live deals look finished, so only a full read is saved
+    await rpc('tmd_save_with_key', { p_rows: r.bad ? null : r.rows, p_error: r.bad ? 'Ticketmaster answered: ' + r.bad : null });
+  } catch (e) {} finally { if (tab) chrome.tabs.remove(tab.id).catch(() => {}); tmdBusy = false; }
+}
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') tmDeals(); });
+handlers.tmdNow = async () => { await tmDeals(true); return {}; };
+
 /* ---------- self-update ----------
    This extension lives in Documents\BusinessHub-Extension. When Claude saves new files there, the extension notices
    (its manifest on disk shows a newer version than the one running), reloads itself and refreshes open Discord tabs. */
