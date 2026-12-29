@@ -1199,3 +1199,15 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
   .tl-sig { grid-column: 1 / 4; order: 3; } .tl-marks { grid-column: 4 / 6; order: 4; } .tl-row .tl-m { width: 40px; height: 38px; }
   .tl-detail { padding: 4px 12px 14px; }
 }
+
+/* goals */
+.gl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px; margin-bottom: 14px; }
+.gl { display: grid; gap: 12px; align-content: start; } .gl .card-head { flex-wrap: wrap; gap: 6px 10px; margin: 0; } .gl p { margin: 0; } .gl-done { box-shadow: inset 3px 0 #2bd68f; }
+.gl-bar { margin: 0; } .gl-mini li { gap: 7px; } .gl-mini .gl-bar { height: 6px; }
+.gl-ms { display: flex; flex-wrap: wrap; gap: 6px; } .gl-m { flex: 1 0 44px; display: grid; gap: 2px; justify-items: center; padding: 7px 4px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; } .gl-m small { color: var(--text-2); font-size: 12px; }
+.gl-m.hit { background: rgba(43, 214, 143, .14); border-color: rgba(43, 214, 143, .5); } .gl-m.soon { opacity: .55; }
+.gl textarea { width: 100%; }
+.gl-buys { display: grid; } .gl-buy { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 16px; align-items: center; padding: 9px 2px; border-top: 1px solid var(--line); } .gl-buy b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gl-buy small { color: var(--text-2); font-size: 12.5px; }
+.gl-q { white-space: nowrap; color: var(--text-2); } .gl-q.big { color: #2bd68f; font-weight: 700; }
+.gl-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } .gl-add input[type=text] { flex: 1 1 220px; min-width: 0; }
+@media (max-width: 760px) { .gl-buy { grid-template-columns: minmax(0, 1fr) auto; } .gl-buy .seg { grid-column: 1 / -1; } }

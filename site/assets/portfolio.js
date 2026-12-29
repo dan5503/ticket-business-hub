@@ -169,6 +169,7 @@ async function renderPortfolio(root, args) {
     const [, prefs] = await Promise.all([loadAll(), loadPrefs()]);
     if (prefs && prefs.commission != null) UI.commission = Number(prefs.commission);
     if (prefs && prefs.goal) UI.goal = Number(prefs.goal);
+    else if (new Date().getFullYear() >= 2027) UI.goal = 40000; // the 2027 goal, unless you set your own
   }
   paint();
 }

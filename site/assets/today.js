@@ -4,6 +4,7 @@ import { loadPrefs, arrange } from "./layout.js";
 import { buyScore } from "./learning.js";
 import { loadMarket, marketSlot } from "./market.js";
 import { loadMovers } from "./movers.js";
+import { loadGoals, goalsBox } from "./goals.js";
 import { starredSoon, passwords } from "./dataplt.js";
 
 const NY = "America/New_York";
@@ -39,6 +40,7 @@ export async function renderToday(root) {
       .sort((a, b) => Math.abs(b.pct_1d || 0) - Math.abs(a.pct_1d || 0)).slice(0, 4);
   }).catch(() => []);
   const healthP = sb.rpc("hub_health").then((r) => (r.error ? [] : r.data || []), () => []);
+  const goalsP = loadGoals().catch(() => null);
   const moversLeft = loadMovers().catch(() => []);
   const bigP = sb.from("deal_alerts_pending").select("id,kind,subject,artists,starts_at,ends_at,link,score,my_n,plt_n").gte("score", 75).order("score", { ascending: false }).limit(6).then((r) => r.data || [], () => []);
   const dropsP = sb.from("drop_picks").select("id,event_id,site,artist,event_name,venue,event_date,section,qty,price,pinged_at,buy_link,my_n,my_roi,plt_n,plt_roi,basis,est_roi,verdict,resale_min,resale_n,source,row_name,available,vivid_url,vivid_level_floor").is("dismissed_at", null).gte("pinged_at", new Date(Date.now() - 48 * 3600000).toISOString()).order("est_roi", { ascending: false }).limit(10).then((r) => r.data || [], () => []);
@@ -64,12 +66,12 @@ export async function renderToday(root) {
   const sum = (rows) => rows.reduce((a, r) => ({ n: a.n + 1, p: a.p + Number(r.profit || 0), t: a.t + Number(r.quantity || 0) }), { n: 0, p: 0, t: 0 });
   const tday = sum(sales.filter((r) => dayOf(r) === todayKey)), tmon = sum(sales.filter((r) => dayOf(r).startsWith(monthKey)));
   const dim = new Date(Number(monthKey.slice(0, 4)), Number(monthKey.slice(5, 7)), 0).getDate(), dayNow = Number(todayKey.slice(8, 10)), daysLeft = dim - dayNow + 1;
-  const goal = Number(prefs.goal) > 0 ? Number(prefs.goal) : [10000, 25000, 50000, 75000, 100000].find((g) => g > tmon.p) || 100000;
+  const goal = Number(prefs.goal) > 0 ? Number(prefs.goal) : todayKey >= "2027" ? 40000 : [10000, 25000, 50000, 75000, 100000].find((g) => g > tmon.p) || 100000;
   const need = Math.max(0, goal - tmon.p);
 
   // ---------- cards ----------
   // title "Bought today · 12 tix · $1,200" → title "Bought today" + grey details; the plain title is the card's key for moving it
-  const ACCENT = { "selling, seats left": "green", "drops worth a look": "green", "sell soon": "orange", "to do": "pink", "needs you now": "red", deadlines: "pink", money: "gold", "bought today": "cyan", "latest sales": "green", "shows this week": "orange", "worth a look": "violet" };
+  const ACCENT = { goals: "gold", "selling, seats left": "green", "drops worth a look": "green", "sell soon": "orange", "to do": "pink", "needs you now": "red", deadlines: "pink", money: "gold", "bought today": "cyan", "latest sales": "green", "shows this week": "orange", "worth a look": "violet" };
   const card = (title, href, body, cls = "", extra = null) => {
     const [main, ...meta] = title.replace(/^⚠\s*/, "").split(" · ");
     const key = main.toLowerCase().trim();
@@ -268,6 +270,9 @@ export async function renderToday(root) {
   const stars = await starredSoon();
   if (stars.length) blocks.push(card("On sale soon · your starred shows", "#shows", h("ul", { class: "today-list" }, stars.slice(0, 10).map((x) => h("li", {},
     h("span", {}, /^https:\/\//.test(x.u || "") ? h("a", { href: x.u, target: "_blank", rel: "noopener noreferrer" }, h("b", { text: x.n })) : h("b", { text: x.n }), ` · ${when(x.at)} ET`), h("span", { class: "sub dp" }, x.v || "", x.p ? " · " : "", x.p ? passwords({ presale_password: x.p }) : ""))))));
+  const gd = await goalsP;
+  if (gd?.goals.length) blocks.push(card("Goals", "#goals", goalsBox(gd)));
+
   // ---------- selling on resale while primary still has seats ----------
   const mv = (await moversLeft).filter((m) => m.strong);
   if (mv.length) blocks.push(card(`Selling, seats left · ${fmtInt(mv.length)} show${mv.length === 1 ? "" : "s"}`, "#deals/movers", h("ul", { class: "today-list" }, mv.slice(0, 6).map((m) => h("li", {},

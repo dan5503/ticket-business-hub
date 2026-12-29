@@ -6,6 +6,7 @@ import { renderDiscord } from "./discord.js";
 import { renderLinks } from "./links.js";
 import { renderSpotify } from "./spotify.js";
 import { renderLearning } from "./learning.js";
+import { renderGoals } from "./goals.js";
 import { renderDeals, renderPresales, renderSignups } from "./deals.js";
 import { renderDrops } from "./drops.js";
 import { renderCodes, loadQuickCodes, netClass, mountCardButton } from "./codes.js";
@@ -21,7 +22,7 @@ $("#signout").onclick = async () => { await clearDataCache(); await sb.auth.sign
 
 /* ---------- menu: 4 areas, the pages of the current area underneath ---------- */
 const GROUPS = [
-  ["today", "Today", "🏠", [["today", "Today", "today"]]],
+  ["today", "Today", "🏠", [["today", "Today", "today"], ["goals", "Goals", "goals"]]],
   ["money", "Money", "💰", [["p/month", "Your sales", "p"], ["p/sales", "Sales list", "p-list"], ["inventory", "Inventory", "inventory"], ["plt/overview", "PLT sales", "plt"]]],
   ["buying", "Buying", "🎟", [["presales", "Presales", "presales"], ["signups", "Sign-ups", "signups"], ["drops", "Drops", "drops"], ["deals", "Deals", "deals"], ["codes", "Codes & Cards", "codes"], ["logins", "Logins & Notes", "logins"]]],
   ["research", "Research", "📈", [["learning", "Learning Center", "learning"], ["spotify", "Social & Charts", "spotify"]]],
@@ -260,7 +261,7 @@ const plt = makePortfolio({ base: "plt", table: "plt_sales_clean", tabs: PLT_TAB
   emptyText: "Open #plt-sales on discord.com in Chrome, click the ALLPWST Discord Data extension and choose “Sync All History”. Company sales will appear here, separate from yours." });
 
 /* ---------- routing ---------- */
-const views = { search: renderSearch, today: renderToday, codes: renderCodes, logins: renderVault, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, drops: renderDrops, discord: renderDiscord, links: renderLinks, dataiq: renderDataiq, shows: renderShows, lookup: renderLookup, sheet: renderSheet, calls: renderCalls, metrics: renderMetrics, market: renderLookup };
+const views = { goals: renderGoals, search: renderSearch, today: renderToday, codes: renderCodes, logins: renderVault, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, drops: renderDrops, discord: renderDiscord, links: renderLinks, dataiq: renderDataiq, shows: renderShows, lookup: renderLookup, sheet: renderSheet, calls: renderCalls, metrics: renderMetrics, market: renderLookup };
 let cleanup = null, lastKey = "", seq = 0, page = null;
 // Pages you've opened stay in memory. Going back to one shows it instantly; if it's more than 2 minutes old it
 // quietly refreshes in the background and swaps in when ready. A new sale marks every kept page as old.
