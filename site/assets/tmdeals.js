@@ -90,7 +90,8 @@ export async function renderTmDeals(box) {
   // what's behind the Vivid price, for the date shown, and a way to refresh it
   function vividRow(g, r) {
     const v = hits[r.id]?.vv, b = h("button", { type: "button", class: "small ghost" }, v ? "Refresh" : "Check Vivid now");
-    b.onclick = async () => { b.disabled = true; const { error } = await sb.rpc("vivid_ask", { p_id: r.id }); if (error) { b.disabled = false; return toast(niceError(error), "error"); } window.postMessage({ type: "hub-vivid-go" }, location.origin); b.textContent = "Asked. It fills in by itself."; };
+    b.onclick = async () => { b.disabled = true; const { error } = await sb.rpc("vivid_ask", { p_id: r.id }); if (error) { b.disabled = false; return toast(niceError(error), "error"); } const { data: until } = await sb.rpc("vivid_paused"); if (until) { b.textContent = `Vivid checks are paused until ${new Date(until).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}. Use the link for now.`; return; }
+      window.postMessage({ type: "hub-vivid-go" }, location.origin); b.textContent = "Asked. If Vivid lists it, the price fills in by itself."; };
     return h("div", { class: "mk-line" }, h("b", { text: "Vivid get-in" }), v?.b ? [h("b", { class: "up", text: fmtMoney(n(v.b)) }), h("span", { class: "muted", text: "before fees" }), v.a ? h("span", { text: `all-in ${fmtMoney(n(v.a))}` }) : "", v.q ? h("span", { text: `${fmtInt(v.q)} tickets listed` }) : "", h("span", { class: "muted", text: `for ${fmtDate(day(r))}, checked ${ago(v.at)}` })] : h("span", { class: "muted", text: "No price saved for this show yet." }), h("a", { href: vividUrl(v, g.name), target: "_blank", rel: "noopener noreferrer", text: "Open on Vivid ↗" }), b);
   }
   function detail(g, x, m) {

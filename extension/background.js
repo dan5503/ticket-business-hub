@@ -643,7 +643,7 @@ async function keepDiscord() {
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') keepDiscord(); });
 
 /* ---------- Vivid Seats get-in for your deals ----------
-   The hub picks one venue at a time, about every 2 minutes. Vivid's own venue list gives the lowest price for every show there,
+   The hub picks one venue at a time, about every 5 minutes. Vivid's own venue list gives the lowest price for every show there,
    before fees (minPrice, what your Base Price extension shows) and all-in (minAipPrice). If Vivid says no, it stops for 24 hours. */
 let vvBusy = false;
 async function vividDeals() {
@@ -660,7 +660,7 @@ async function vividDeals() {
           }
           const rows = [];
           for (let page = 1, pages = 1; page <= pages && page <= 4; page++) {
-            if (page > 1) await nap(3000);
+            if (page > 1) await nap(8000);
             const r = await get('/hermes/api/v1/productions?venueId=' + job.vid + '&page=' + page + '&pageSize=50&currency=USD'); if (!r.ok) return { bad: r.status };
             const j = await r.json(); if (!Array.isArray(j.items)) return { bad: 'unexpected answer' };
             pages = j.numberOfPages || 1;
