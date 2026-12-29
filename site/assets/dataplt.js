@@ -60,7 +60,7 @@ document.addEventListener("click", (e) => document.querySelectorAll(".dp-pick[op
 
 /* ---------- searches ---------- */
 const FULL = "id,kind,q,params,reason,status,created_at,done_at,dataiq,ticketmetric,extra,error", LITE = "id,kind,q,params,reason,status,created_at,done_at,error";
-const listOf = (kind) => sb.from("market_checks").select(LITE).eq("kind", kind).neq("status", "expired").order("created_at", { ascending: false }).limit(60).then((r) => (r.data || []).filter((c) => c.kind === kind));
+const listOf = (kind) => { const q = sb.from("market_checks").select(LITE).eq("kind", kind).neq("status", "expired"); return (kind === "lookup" ? q.or("reason.neq.auto,q.neq.") : q).order("created_at", { ascending: false }).limit(60).then((r) => (r.data || []).filter((c) => c.kind === kind)); }; // automatic venue and city sweeps are found by searching, not listed
 const cache = new Map();
 async function full(id) { if (!cache.has(id)) { const { data } = await sb.from("market_checks").select(FULL).eq("id", id).maybeSingle(); if (!data || data.status !== "done") return data; cache.set(id, data); } return cache.get(id); }
 const budget = () => sb.rpc("market_status").then((r) => r.data, () => null);
@@ -77,9 +77,9 @@ async function run(kind, q, params) {
 async function searchPage(root, { kind, form, draw, start }) {
   let list = [], st = null, cur = null, dead = false, timer = null;
   const out = h("div", { class: "dp-out" }), note = h("span", { class: "dp-left" }), saved = h("select", { "aria-label": "Saved searches", onchange: (e) => open(Number(e.target.value)) });
-  const api = { note, saved: field("Saved searches", saved), go: async (q, params) => { const id = await run(kind, q, params); if (id && !dead) await refresh(id); }, repaint: () => paint() };
+  const api = { note, saved: field("Saved searches", saved), go: async (q, params) => { const id = await run(kind, q, params); if (id && !dead) await refresh(id); }, repaint: () => paint(), show: (c) => { cur = c; clearTimeout(timer); paint(); } };
   form(api);
-  const label = (c) => `${c.q || "All events"} · ${stamp(c.done_at || c.created_at)}${c.reason === "auto" ? " · automatic" : c.reason === "seen" ? " · from DataPLT" : ""}`;
+  const label = (c) => `${[c.q, kind === "lookup" && c.params?.venue].filter(Boolean).join(" · ") || "All events"} · ${stamp(c.done_at || c.created_at)}${c.reason === "auto" ? " · automatic" : c.reason === "seen" ? " · from DataPLT" : ""}`;
   function paint() {
     if (dead) return;
     note.textContent = left(st);
@@ -91,8 +91,8 @@ async function searchPage(root, { kind, form, draw, start }) {
   function wait() { clearTimeout(timer); if (!dead && cur && (cur.status === "queued" || cur.status === "running")) timer = setTimeout(async () => { cur = await full(cur.id); if (cur?.status === "done" || cur?.status === "failed") { [list, st] = await Promise.all([listOf(kind), budget()]); } paint(); wait(); }, 3000); }
   async function refresh(id) {
     [list, st] = await Promise.all([listOf(kind), budget()]);
-    const pick = id ? { id } : start ? start(list) : list.find((c) => c.status === "done") || list.find((c) => c.status !== "failed");
-    cur = pick ? await full(pick.id) : null; paint(); wait();
+    const pick = id ? { id } : start ? await start(list, api) : list.find((c) => c.status === "done") || list.find((c) => c.status !== "failed");
+    cur = pick ? (pick.saved ? pick : await full(pick.id)) : null; paint(); wait();
   }
   root.querySelector(".dp").append(out); await refresh();
   return () => { dead = true; clearTimeout(timer); };
@@ -162,19 +162,25 @@ export async function renderMetrics(root) {
     return [h("div", { class: "dp-tools" }, h("span", { class: "dp-green", text: `Sales Pro · ${fmtInt(rows.length)}${c.extra?.count > rows.length ? ` of ${fmtInt(c.extra.count)}` : ""} events` }), h("span", { class: "spacer" }), h("button", { type: "button", class: "small", onclick: g.csv }, "Export CSV"), g.pick), g.table];
   } });
 }
+// shows already picked up by any earlier search, so looking them up again costs nothing
+async function fromSaved(q, v) {
+  const { data: d } = await sb.rpc("market_saved", { p_q: searchName(q), p_venue: v }).then((r) => r, () => ({}));
+  return d?.n ? { id: 0, saved: true, status: "done", q, params: v ? { venue: v } : {}, done_at: d.at, oldest: d.oldest, dataiq: d.dataiq, ticketmetric: d.ticketmetric } : null;
+}
 export async function renderLookup(root, args = []) {
   const prefs = await loadPrefs(), want = decodeURIComponent(args[0] || ""); let s1 = ["sales_total_qty", -1], s2 = ["combined_sold_all_time_total_sold", -1];
   const ar = h("input", { type: "search", placeholder: "Artist or event name…", value: want }), vn = h("input", { type: "text", placeholder: "Venue or city…" });
   shell(root);
-  return searchPage(root, { kind: "lookup", start: (list) => { const n = lc(searchName(want)), hit = want && list.find((c) => c.status !== "failed" && [n, lc(want)].includes(lc(c.q))); return want ? hit || null : list.find((c) => c.status === "done"); }, form(api) {
-    root.querySelector(".dp").append(head("Event Lookup", h("span", { class: "dp-left", text: "DataIQ and TicketMetric side by side" }), api.note, api.saved), h("form", { class: "dp-bar", onsubmit: (e) => { e.preventDefault(); const q = ar.value.trim(), v = vn.value.trim(); if (q.length < 3 && v.length < 3) return toast("Type at least 3 letters.", "error"); api.go(q, v ? { venue: v } : {}); } },
+  return searchPage(root, { kind: "lookup", start: (list) => { const n = lc(searchName(want)), hit = want && list.find((c) => c.status !== "failed" && [n, lc(want)].includes(lc(c.q))); return want ? hit || fromSaved(want, "") : list.find((c) => c.status === "done"); }, form(api) {
+    root.querySelector(".dp").append(head("Event Lookup", h("span", { class: "dp-left", text: "DataIQ and TicketMetric side by side" }), api.note, api.saved), h("form", { class: "dp-bar", onsubmit: async (e) => { e.preventDefault(); const q = ar.value.trim(), v = vn.value.trim(); if (q.length < 3 && v.length < 3) return toast("Type at least 3 letters.", "error"); const s = await fromSaved(q, v); s ? api.show(s) : api.go(q, v ? { venue: v } : {}); } },
       field("Artist / Event", ar), field("Venue / City", vn), h("button", { type: "submit", class: "primary" }, "Search"), h("button", { type: "button", class: "ghost", onclick: () => { ar.value = vn.value = ""; ar.focus(); } }, "Clear")));
   }, draw(c, api) {
     const old = (l) => l && l[0] && "d" in l[0]; // an early check saved in a shorter format
     const iq = old(c.dataiq) ? c.dataiq.map((e) => ({ name: e.n, venue: e.v, city: e.c, state: e.st, date: e.d, atp: e.avg, sales_total_qty: e.sold, sales_qty_7_day: e.s7, sales_qty_30_day: e.s30, sg_get_in: e.sgg, sg_listings_qty: e.sgl })) : c.dataiq || [];
     const tm = old(c.ticketmetric) ? c.ticketmetric.map((e) => ({ name: e.n, venueName: e.v, city: e.c, venueStateCode: e.st, event_date: e.d, combined_sold_all_time_avg_price: e.avg, combined_sold_all_time_total_sold: e.sold, combined_sold_7d_total_sold: e.s7, combined_sold_30d_total_sold: e.s30, primaryTicketsCount: e.left })) : c.ticketmetric || [];
     const part = (title, ok, id, cols, rows, sort, set) => { const g = grid({ id, cols, rows, sort, onSort: (x) => { set(x); api.repaint(); }, prefs, groups: true, repaint: api.repaint }); return h("section", {}, h("div", { class: "dp-tools" }, h("h2", { text: title }), h("span", { class: "dp-left", text: ok ? `${fmtInt(rows.length)} events` : "Didn't answer this time" }), h("span", { class: "spacer" }), h("button", { type: "button", class: "small", onclick: g.csv }, "Export CSV"), g.pick), rows.length ? g.table : blank(`No ${title} events match. Try just the artist name.`)); };
-    return [part("DataIQ", c.dataiq, "lookup_dataiq", IQ, iq, s1, (x) => (s1 = x)), part("TicketMetric", c.ticketmetric, "lookup_ticketmetric", TM, tm, s2, (x) => (s2 = x))];
+    const again = c.saved && h("p", { class: "dp-tools" }, h("span", { class: "dp-left", text: `From saved searches, checked ${stamp(c.oldest)}${c.oldest === c.done_at ? "" : ` to ${stamp(c.done_at)}`}. There may be more shows.` }), h("button", { type: "button", class: "small", onclick: () => api.go(c.q, c.params) }, "Search live"));
+    return [again, part("DataIQ", c.dataiq, "lookup_dataiq", IQ, iq, s1, (x) => (s1 = x)), part("TicketMetric", c.ticketmetric, "lookup_ticketmetric", TM, tm, s2, (x) => (s2 = x))];
   } });
 }
 

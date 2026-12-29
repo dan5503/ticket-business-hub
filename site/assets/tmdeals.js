@@ -1,7 +1,7 @@
 // Live list of Ticketmaster's own deals page (2-for-1, 4-packs, code offers). The extension reads it every 4 hours.
 // One line per show and venue; click it for every date, both sales histories (yours and PLT, kept apart), the market check, and your Play / Watch / Pass.
 import { sb, h, toast, niceError, fmtInt, fmtMoney, fmtDate, copyText } from "./common.js";
-import { loadMarket, marketSlot, watchMarket, searchName, marketCheckFor, showFor } from "./market.js";
+import { loadMarket, marketSlot, marketLine, watchMarket, searchName } from "./market.js";
 
 const OFFER = { "2for1": { t: "2 for 1", code: "TMN241", tip: "Buy two, pay for one, with this code (fees not included)" }, "4pack": { t: "4-Pack", tip: "Pick the Me+3 or 4-Pack ticket type at checkout. The saving varies by show." }, TMNTX: { t: "Up to 50% off", code: "TMNTX", tip: "Use this passcode. The saving varies by show." } };
 const MARK = { play: ["✓", "good", "Play"], watch: ["◉", "warn", "Keep an eye on"], pass: ["✕", "bad", "Pass"] };
@@ -26,11 +26,13 @@ export function judge(rows) {
   return { v, cost, sells, room, roi, sales, s: (own ? 1200 : 0) + (v === "good" ? 1000 : v === "maybe" ? 500 : 100) + Math.min(200, (room || 0) * 60) + Math.min(100, sales) };
 }
 
+const numbers = (old = {}) => sb.rpc("tm_deals_market").then((r) => r.data || old, () => old); // DataIQ and TicketMetric for every live deal we have them for
+
 export async function renderTmDeals(box) {
   box.replaceChildren(h("p", { class: "muted", text: "Loading live deals…" }));
-  const [list, st, mk, checks] = await Promise.all([sb.rpc("tm_deals_list"), sb.from("tm_deals_state").select("*").maybeSingle(), sb.from("tm_marks").select("k,mark,note,at"), loadMarket().catch(() => [])]);
+  const [list, st, mk, checks, nums] = await Promise.all([sb.rpc("tm_deals_list"), sb.from("tm_deals_state").select("*").maybeSingle(), sb.from("tm_marks").select("k,mark,note,at"), loadMarket().catch(() => []), numbers()]);
   if (list.error) throw list.error;
-  const rows = list.data || [], state = st.data, marks = new Map((mk.data || []).map((m) => [m.k, m])); let market = checks || []; UI.stay.clear();
+  const rows = list.data || [], state = st.data, marks = new Map((mk.data || []).map((m) => [m.k, m])); let market = checks || [], hits = nums; UI.stay.clear();
   const groups = [...rows.reduce((m, r) => { const k = keyOf(r); (m.get(k) || m.set(k, []).get(k)).push(r); return m; }, new Map())].map(([k, rs]) => {
     rs.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
     return { k, rows: rs, r: rs[0], name: rs[0].artists[0] || rs[0].name, j: judge(rs), offers: [...new Set(rs.flatMap((x) => x.offers))], lo: Math.min(...rs.map((x) => x.lo ?? Infinity)), hi: Math.max(...rs.map((x) => x.hi ?? 0)), first: rs.map((x) => x.first_seen).sort().at(-1) };
@@ -38,11 +40,11 @@ export async function renderTmDeals(box) {
   const markOf = (g) => marks.get(g.k)?.mark || "new", fresh = (g) => { const m = marks.get(g.k); return m && Date.parse(g.first) > Date.parse(m.at); };
   // cheapest resale ticket against your cost, for the date with the most room. "Buy only if resale isn't already cheaper."
   function price(g) {
-    g.m = null; const chk = marketCheckFor(market, g.name); if (!chk || chk.status !== "done") return;
+    g.m = null;
     for (const r of g.rows) {
-      const s = showFor(chk, { date: day(r), city: r.city, venue: r.venue, eventId: r.id }), low = Math.min(...[s?.tm?.shg, s?.tm?.sgg, s?.iq?.sgg].map(Number).filter((v) => v > 0)), cost = estCost(r);
+      const s = hits[r.id], low = Math.min(...[s?.tm?.shg, s?.tm?.sgg, s?.iq?.sgg].map(Number).filter((v) => v > 0)), cost = estCost(r);
       if (!s || !Number.isFinite(low)) continue;
-      const m = { low, cost, room: cost ? low / cost - 1 : null, avg: s.tm?.avg || s.iq?.avg || null, week: Math.max(Number(s.tm?.s7) || 0, Number(s.iq?.s7) || 0), date: day(r) };
+      const m = { low, cost, room: cost ? low / cost - 1 : null, avg: s.tm?.avg || s.iq?.avg || null, week: Math.max(Number(s.tm?.s7) || 0, Number(s.iq?.s7) || 0), date: day(r), id: r.id };
       const listed = (Number(s.tm?.shl) || 0) + (Number(s.tm?.sgl) || 0); m.slow = m.week < 10 || (listed > 0 && m.week / listed < 0.005); // hardly any of what's listed is selling
       if (!g.m || (m.room ?? -9) > (g.m.room ?? -9)) g.m = m;
     }
@@ -84,7 +86,7 @@ export async function renderTmDeals(box) {
       open ? detail(g, x, m) : "");
   }
   function detail(g, x, m) {
-    const { r } = g, chk = marketCheckFor(market, g.name);
+    const { r } = g, best = g.rows.find((q) => q.id === g.m?.id) || g.rows.find((q) => hits[q.id]);
     const note = h("input", { value: m?.note || "", placeholder: "Your note…", maxlength: "1000", "aria-label": `Note on ${g.name}`, onchange: (e) => { UI.stay.add(g.k); setMark(g, null, e.target.value.trim()); } });
     const kv = (k, ...v) => h("div", {}, h("small", { text: k }), h("span", {}, v));
     return h("div", { class: "tl-detail" },
@@ -95,8 +97,8 @@ export async function renderTmDeals(box) {
       h("div", { class: "tmd-books" }, book("You", "me", n(x?.my_n), n(x?.my_roi), x?.my_cost, x?.my_sold), book("PLT", "plt", n(x?.plt_n), n(x?.plt_roi), x?.plt_cost, x?.plt_sold),
         g.rows.filter((q) => q.held).slice(0, 3).map((q) => h("div", {}, h("span", { class: "pill warn", text: `You hold ${q.held.q}` }), ` for ${fmtDate(day(q))}, bought at ${fmtMoney(n(q.held.c))}`)),
         g.rows.filter((q) => q.here).slice(0, 3).map((q) => h("div", {}, h("span", { class: `pill ${n(q.here.roi) < 0 ? "bad" : "good"}`, text: "Same show" }), ` you sold ${q.here.n === 1 ? "once" : `${q.here.n} times`} for ${fmtDate(day(q))} at ${fmtMoney(n(q.here.sold))}, ${Math.round(q.here.roi)}% ROI`))),
-      marketSlot(market, { name: g.name, date: g.m?.date || day(r), city: r.city, venue: r.venue, eventId: g.m ? null : r.id }),
-      h("div", { class: "table-wrap" }, h("table", { class: "small" }, h("thead", {}, h("tr", {}, ["Date", "Show", "Listed", "Offer", "Sells for", ""].map((t) => h("th", { text: t })))), h("tbody", {}, g.rows.map((d) => { const s = showFor(chk, { date: day(d), city: d.city, venue: d.venue, eventId: d.id });
+      best ? marketLine({ d: day(best), ...hits[best.id] }, hits[best.id].at) : marketSlot(market, { name: g.name, date: day(r), city: r.city, venue: r.venue, eventId: r.id }),
+      h("div", { class: "table-wrap" }, h("table", { class: "small" }, h("thead", {}, h("tr", {}, ["Date", "Show", "Listed", "Offer", "Sells for", ""].map((t) => h("th", { text: t })))), h("tbody", {}, g.rows.map((d) => { const s = hits[d.id];
         return h("tr", {}, h("td", { text: `${fmtDate(day(d))}, ${clock(d)}` }), h("td", { text: d.name }), h("td", { class: "num", text: d.lo ? (d.hi > d.lo ? `${fmtMoney(d.lo)} to ${fmtMoney(d.hi)}` : fmtMoney(d.lo)) : "—" }), h("td", { text: d.offers.map((o) => OFFER[o]?.t).join(", ") || "—" }),
           h("td", { text: s ? [s.tm?.avg && `TicketMetric ${fmtMoney(s.tm.avg)}`, s.iq?.avg && `DataIQ ${fmtMoney(s.iq.avg)}`].filter(Boolean).join(" · ") || "no sales yet" : "—" }), h("td", {}, h("a", { href: d.url, target: "_blank", rel: "noopener noreferrer", text: "Tickets ↗" }))); })))),
       h("div", { class: "tl-foot" }, note, m ? h("small", { class: "muted", text: `${m.mark === "seen" ? "Looked at" : `Marked ${MARK[m.mark][2]}`} ${ago(m.at)}` }) : ""));
@@ -129,5 +131,5 @@ export async function renderTmDeals(box) {
     sel("When", "when", [["all", "Any date"], ["today", "Next 24 hours"], ["week", "Next 7 days"], ["month", "Next 30 days"]]), sel("State", "state", [["", "All states"], ...uniq((g) => g.r.state).map((v) => [v, v])]));
   box.replaceChildren(top, h("div", { class: "tl-bar" }, bar, search, sorts, fbtn), fbox, out);
   paint();
-  return watchMarket(async () => { market = await loadMarket().catch(() => market); groups.forEach(price); paint(); });
+  return watchMarket(async () => { [market, hits] = await Promise.all([loadMarket().catch(() => market), numbers(hits)]); groups.forEach(price); paint(); });
 }
