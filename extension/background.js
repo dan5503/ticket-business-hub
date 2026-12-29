@@ -227,7 +227,7 @@ const secLevel = (s) => { const n = secNum(s); return n == null || n < 100 ? 'F'
 let vividTabId = null;
 async function vividTab() {
   if (vividTabId != null) { try { const t = await chrome.tabs.get(vividTabId); if (t && /vividseats\.com/.test(t.url || '')) return vividTabId; } catch (e) {} }
-  const open = await chrome.tabs.query({ url: 'https://www.vividseats.com/*' });
+  const open = (await chrome.tabs.query({ url: 'https://www.vividseats.com/*' })).filter((t) => !t.discarded);
   if (open.length) { vividTabId = open[0].id; return vividTabId; }
   const t = await chrome.tabs.create({ url: 'https://www.vividseats.com/', active: false, pinned: true });
   vividTabId = t.id;
@@ -641,6 +641,42 @@ async function keepDiscord() {
   } catch (e) {}
 }
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') keepDiscord(); });
+
+/* ---------- Vivid Seats get-in for your deals ----------
+   The hub picks one venue at a time, about every 2 minutes. Vivid's own venue list gives the lowest price for every show there,
+   before fees (minPrice, what your Base Price extension shows) and all-in (minAipPrice). If Vivid says no, it stops for 24 hours. */
+let vvBusy = false;
+async function vividDeals() {
+  if (vvBusy) return; vvBusy = true;
+  try {
+    const job = await rpc('vv_take_with_key', {});
+    if (job && job.kind) {
+      const [res] = await chrome.scripting.executeScript({ target: { tabId: await vividTab() }, world: 'MAIN', args: [job], func: async (job) => {
+        const nap = (ms) => new Promise((r) => setTimeout(r, ms)), get = (u) => fetch(u, { credentials: 'include', signal: AbortSignal.timeout(45000) });
+        try {
+          if (job.kind === 'venues') {
+            const r = await get('/sitemap/venues.xml'); if (!r.ok) return { bad: r.status };
+            return { venues: [...(await r.text()).matchAll(/vividseats\.com\/([^<]*?)-tickets\/venue\/(\d+)/g)].map((m) => [m[2], m[1].replace(/-/g, ' ')]) };
+          }
+          const rows = [];
+          for (let page = 1, pages = 1; page <= pages && page <= 4; page++) {
+            if (page > 1) await nap(3000);
+            const r = await get('/hermes/api/v1/productions?venueId=' + job.vid + '&page=' + page + '&pageSize=50&currency=USD'); if (!r.ok) return { bad: r.status };
+            const j = await r.json(); if (!Array.isArray(j.items)) return { bad: 'unexpected answer' };
+            pages = j.numberOfPages || 1;
+            j.items.forEach((x) => rows.push({ id: String(x.id), at: String(x.localDate || '').slice(0, 16), name: x.name, venue: x.venue && x.venue.name, city: x.venue && x.venue.city, state: x.venue && x.venue.state, base: x.minPrice, aip: x.minAipPrice, med: x.medianPrice, tickets: x.ticketCount, listings: x.listingCount, path: x.webPath }));
+          }
+          return { rows };
+        } catch (e) { return { bad: String(e.message || e) }; }
+      } });
+      const r = (res && res.result) || { bad: 'no answer' };
+      await rpc('vv_save_with_key', { p_k: job.k || null, p_vid: job.vid || null, p_rows: r.rows || null, p_venues: r.venues || null, p_error: r.bad ? 'Vivid answered: ' + r.bad : null, p_pause: [401, 403, 429].includes(r.bad) });
+    }
+  } catch (e) {}
+  vvBusy = false;
+}
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') vividDeals(); });
+handlers.vividNow = async () => { await vividDeals(); return {}; };
 
 /* ---------- Ticketmaster deals page: the public list of 2-for-1, 4-pack and code offers ----------
    Every 4 hours a background tab opens the deals page, reads its four lists the way the page itself does, and closes.

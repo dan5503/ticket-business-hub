@@ -46,9 +46,14 @@ export function pace(s) {
   return share < 0.1 ? ["bad", "Slow seller"] : share >= 0.5 ? ["good", "Selling fast"] : ["", "Steady"];
 }
 const bits = (a) => a.filter(Boolean).join(", ");
+// Vivid's lowest ticket: before fees in green (the same price your Base Price extension shows), all-in small beside it
+export const vividUrl = (v, name) => (v?.p ? `https://www.vividseats.com${v.p}` : `https://www.vividseats.com/search?searchTerm=${encodeURIComponent(searchName(name))}`);
+export function vividPrice(v, name) {
+  return h("a", { class: "vv", href: vividUrl(v, name), target: "_blank", rel: "noopener noreferrer", title: v?.b ? "Lowest ticket on Vivid before fees. Opens this show on Vivid." : "Look on Vivid" }, v?.b ? [h("b", { text: fmtMoney(Math.round(v.b)) }), v.a ? h("small", { text: `all-in ${fmtMoney(Math.round(v.a))}` }) : null] : "Look ↗");
+}
 export function marketLine(s, when) {
   const p = pace(s), q = s.iq, t = s.tm;
-  return h("div", { class: "mk-line" }, p ? h("span", { class: `pill ${p[0]}`, text: p[1] }) : null,
+  return h("div", { class: "mk-line" }, s.vv?.b ? h("span", {}, h("b", { text: "Vivid get-in " }), vividPrice(s.vv)) : null, p ? h("span", { class: `pill ${p[0]}`, text: p[1] }) : null,
     q ? h("span", {}, h("b", { text: "DataIQ " }), bits([q.avg ? `avg ${fmtMoney(q.avg)}` : "", `${fmtInt(q.s7 || 0)} sold this week`, q.sgg ? `SeatGeek from ${fmtMoney(q.sgg)}` : ""])) : null,
     t ? h("span", {}, h("b", { text: "TicketMetric " }), bits([t.avg ? `avg ${fmtMoney(t.avg)}` : "", `${fmtInt(t.s7 || 0)} sold this week`, `${fmtInt((num(t.shl) || 0) + (num(t.sgl) || 0))} listed`, t.shg ? `StubHub from ${fmtMoney(t.shg)}` : ""])) : null,
     when ? h("span", { class: "muted", text: `checked ${ago(when)}` }) : null);
