@@ -43,6 +43,7 @@ export function pace(s) {
   const listed = (num(t.shl) || 0) + (num(t.sgl) || 0), days = Math.max(1, Math.round((Date.parse(String(s.d).slice(0, 10) + "T12:00:00") - Date.now()) / 86400000));
   if (listed < 20) return null;
   const share = ((num(t.s7) || 0) / 7) * days / listed;
+  if ((num(t.s7) || 0) < 10) return ["bad", "Slow seller"];
   return share < 0.1 ? ["bad", "Slow seller"] : share >= 0.5 ? ["good", "Selling fast"] : ["", "Steady"];
 }
 const bits = (a) => a.filter(Boolean).join(", ");

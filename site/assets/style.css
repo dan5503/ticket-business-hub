@@ -1215,3 +1215,4 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .gl .card-title { flex: 1 1 200px; } .gl-add input[type=date] { width: auto; flex: none; } .gl-add button { flex: none; } .gl-buys { margin-top: 10px; }
 .vv-go { color: #8db8ff; font-weight: 600; } .vv-go:hover { text-decoration: underline; } .btn.vv-btn { background: rgba(43, 214, 143, .14); border-color: rgba(43, 214, 143, .55); color: #5be6ab; } .tl-links { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 760px) { .offer .deal-actions { flex-wrap: wrap; min-width: 0; } .offer > * { min-width: 0; max-width: 100%; } }
+.tl-est { color: var(--text-2); font-weight: 500; } .tl-detail .tl-math { font-size: 14.5px; } .tl-foot input.tl-paid { flex: 0 1 190px; } td .vv small { margin-left: 6px; }

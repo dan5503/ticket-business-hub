@@ -7,16 +7,18 @@ const OFFER = { "2for1": { t: "2 for 1", code: "TMN241", tip: "Buy two, pay for 
 const MARK = { play: ["✓", "good", "Play"], watch: ["◉", "warn", "Keep an eye on"], pass: ["✕", "bad", "Pass"] };
 const VERDICT = { good: ["Worth a look", "good"], maybe: ["Mixed", "warn"], few: ["Only 1 or 2 sales", ""], weak: ["Weak history", "bad"], none: ["No history", ""] };
 const UI = { mark: "new", verdict: "all", major: "All", offer: "all", when: "all", state: "", q: "", sort: ["best", -1], show: 60, open: null, stay: new Set(), filters: false };
-const FEES = 0.27; // measured against TicketMetric's all-in prices: fees add about 27% of the listed price, and 2-for-1 does not discount them
+const FEES = 1.27, HALF = 0.92; // when there's no real price yet: across the deals we could check, the cheapest ticket with fees came to about 1.27x the listed "from" price, or 0.92x on 2-for-1 (cheap tiers are often gone)
 const n = (v) => (v == null ? null : Number(v));
 const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)} days ago`; };
 const day = (r) => r.local_at.slice(0, 10), clock = (r) => { const [H, M] = r.local_at.slice(11, 16).split(":").map(Number); return `${H % 12 || 12}:${String(M).padStart(2, "0")} ${H < 12 ? "AM" : "PM"}`; };
 export const keyOf = (r) => `${(r.artists[0] || r.name).toLowerCase()}|${(r.venue || "").toLowerCase()}`;
 
-// cheapest ticket after the offer, with fees. Only 2-for-1 has a known saving; for the others this is the full listed price.
-export const estCost = (r) => (r.lo ? r.lo * ((r.offers.includes("2for1") ? 0.5 : 1) + FEES) : null);
-export function judge(rows) {
-  const x = rows.find((r) => r.h)?.h, est = Math.min(...rows.map((r) => estCost(r) ?? Infinity)), cost = Number.isFinite(est) ? est : null;
+// What one ticket really costs you, fees included: what you typed from checkout, else TicketMetric's cheapest primary ticket
+// (matches Ticketmaster's checkout), else an estimate.
+export const costOf = (r, hit, paid) => (Number(paid) > 0 ? { v: Number(paid), src: "you" } : Number(hit?.tm?.pmin) > 0 ? { v: Number(hit.tm.pmin), src: "tm" } : r.lo ? { v: r.lo * (r.offers.includes("2for1") ? HALF : FEES), src: "est" } : null);
+const cheapest = (cs) => { const a = cs.filter(Boolean), real = a.filter((c) => c.src !== "est"); return (real.length ? real : a).sort((x, y) => x.v - y.v)[0] || null; };
+export function judge(rows, c) {
+  const x = rows.find((r) => r.h)?.h, cost = c?.v ?? null;
   const own = rows.some((r) => r.held || r.here);
   if (!x) return { v: "none", cost, s: own ? 900 : 0 };
   const my = n(x.my_n) || 0, pl = n(x.plt_n) || 0, sales = my + pl, roi = ((n(x.my_roi) || 0) * my + (n(x.plt_roi) || 0) * pl) / (sales || 1);
@@ -30,36 +32,38 @@ const numbers = (old = {}) => sb.rpc("tm_deals_market").then((r) => r.data || ol
 
 export async function renderTmDeals(box) {
   box.replaceChildren(h("p", { class: "muted", text: "Loading live deals…" }));
-  const [list, st, mk, checks, nums] = await Promise.all([sb.rpc("tm_deals_list"), sb.from("tm_deals_state").select("*").maybeSingle(), sb.from("tm_marks").select("k,mark,note,at"), loadMarket().catch(() => []), numbers()]);
+  const [list, st, mk, checks, nums] = await Promise.all([sb.rpc("tm_deals_list"), sb.from("tm_deals_state").select("*").maybeSingle(), sb.from("tm_marks").select("k,mark,note,at,paid"), loadMarket().catch(() => []), numbers()]);
   if (list.error) throw list.error;
   const rows = list.data || [], state = st.data, marks = new Map((mk.data || []).map((m) => [m.k, m])); let market = checks || [], hits = nums; UI.stay.clear();
   const groups = [...rows.reduce((m, r) => { const k = keyOf(r); (m.get(k) || m.set(k, []).get(k)).push(r); return m; }, new Map())].map(([k, rs]) => {
     rs.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-    return { k, rows: rs, r: rs[0], name: rs[0].artists[0] || rs[0].name, j: judge(rs), offers: [...new Set(rs.flatMap((x) => x.offers))], lo: Math.min(...rs.map((x) => x.lo ?? Infinity)), hi: Math.max(...rs.map((x) => x.hi ?? 0)), first: rs.map((x) => x.first_seen).sort().at(-1) };
+    return { k, rows: rs, r: rs[0], name: rs[0].artists[0] || rs[0].name, offers: [...new Set(rs.flatMap((x) => x.offers))], lo: Math.min(...rs.map((x) => x.lo ?? Infinity)), hi: Math.max(...rs.map((x) => x.hi ?? 0)), first: rs.map((x) => x.first_seen).sort().at(-1) };
   });
   const markOf = (g) => marks.get(g.k)?.mark || "new", fresh = (g) => { const m = marks.get(g.k); return m && Date.parse(g.first) > Date.parse(m.at); };
   // Lowest resale ticket against your cost, for the date with the most room. "Buy only if resale isn't already cheaper."
   // Vivid's price before fees decides when we have it; otherwise the lowest on StubHub or SeatGeek.
   function price(g) {
-    g.m = null;
+    g.m = null; const paid = marks.get(g.k)?.paid; g.c = cheapest(g.rows.map((r) => costOf(r, hits[r.id], paid))); g.j = judge(g.rows, g.c);
     for (const r of g.rows) {
-      const s = hits[r.id], other = Math.min(...[s?.tm?.shg, s?.tm?.sgg, s?.iq?.sgg].map(Number).filter((v) => v > 0)), vv = n(s?.vv?.b) || null, low = vv ?? other, cost = estCost(r);
+      const s = hits[r.id], other = Math.min(...[s?.tm?.shg, s?.tm?.sgg, s?.iq?.sgg].map(Number).filter((v) => v > 0)), vv = n(s?.vv?.b) || null, low = vv ?? other, c = costOf(r, s, paid), cost = c?.v ?? null, real = Boolean(c && c.src !== "est");
       if (!s || !Number.isFinite(low)) continue;
-      const m = { low, vv: s.vv, other: Number.isFinite(other) ? other : null, cost, room: cost ? low / cost - 1 : null, avg: s.tm?.avg || s.iq?.avg || null, week: Math.max(Number(s.tm?.s7) || 0, Number(s.iq?.s7) || 0), date: day(r), id: r.id };
+      const m = { low, vv: s.vv, other: Number.isFinite(other) ? other : null, cost, c, real, room: cost ? low / cost - 1 : null, avg: s.tm?.avg || s.iq?.avg || null, week: Math.max(Number(s.tm?.s7) || 0, Number(s.iq?.s7) || 0), date: day(r), id: r.id };
       const listed = (Number(s.tm?.shl) || 0) + (Number(s.tm?.sgl) || 0); m.slow = Boolean(s.tm || s.iq) && (m.week < 10 || (listed > 0 && m.week / listed < 0.005)); // hardly any of what's listed is selling
-      if (!g.m || (m.room ?? -9) > (g.m.room ?? -9)) g.m = m;
+      if (!g.m || (m.real && !g.m.real) || (m.real === g.m.real && (m.room ?? -9) > (g.m.room ?? -9))) g.m = m;
     }
   }
   groups.forEach(price);
-  const signal = (g) => (g.m?.room != null ? (g.m.room >= 0.3 ? (g.m.slow ? ["Slow seller", "warn"] : ["Room", "good"]) : g.m.room >= 0 ? ["Thin", "warn"] : ["Resale cheaper", "bad"]) : VERDICT[g.j.v]);
+  const signal = (g) => (g.m?.room != null ? (g.m.room >= 0.3 ? (g.m.slow ? ["Slow seller", "warn"] : g.m.real ? ["Room", "good"] : ["Check cost", "warn"]) : g.m.room >= 0 ? ["Thin", "warn"] : ["Resale cheaper", "bad"]) : VERDICT[g.j.v]);
 
-  async function setMark(g, mark, note) {
-    const old = marks.get(g.k), next = { k: g.k, mark: mark || old?.mark || "seen", note: note ?? old?.note ?? null, at: new Date().toISOString() };
-    const { error } = old && mark && old.mark === mark && note === undefined ? await sb.from("tm_marks").delete().eq("k", g.k) : await sb.from("tm_marks").upsert(next, { onConflict: "owner_id,k" });
+  async function setMark(g, mark, note, paid) {
+    const old = marks.get(g.k), next = { k: g.k, mark: mark || old?.mark || "seen", note: note ?? old?.note ?? null, paid: paid === undefined ? old?.paid ?? null : paid, at: new Date().toISOString() };
+    const off = old && mark && old.mark === mark, keep = off && (old.note || old.paid); if (keep) next.mark = "seen"; // un-marking keeps your note and price
+    const { error } = off && !keep ? await sb.from("tm_marks").delete().eq("k", g.k) : await sb.from("tm_marks").upsert(next, { onConflict: "owner_id,k" });
     if (error) return toast(niceError(error), "error");
-    old && mark && old.mark === mark && note === undefined ? marks.delete(g.k) : marks.set(g.k, next);
-    UI.stay.delete(g.k); paint();
+    off && !keep ? marks.delete(g.k) : marks.set(g.k, next);
+    if (paid === undefined) UI.stay.delete(g.k); price(g); paint();
   }
+  const costText = (c) => (c ? `${c.src === "est" ? "~" : ""}${fmtMoney(Math.round(c.v))}` : "–"), costTip = (c) => (!c ? "" : c.src === "you" ? "The checkout price you typed in" : c.src === "tm" ? "Cheapest primary ticket left, fees included" : "Estimate with fees. The cheapest tier may be gone, so check Ticketmaster.");
   const book = (label, c, sales, roi, cost, sold) => h("div", { class: `tmd-book ${c}` }, h("b", { text: label }), sales ? h("span", {}, `${fmtInt(sales)} sale${sales === 1 ? "" : "s"} · `, h("b", { class: roi < 0 ? "down" : "up", text: `${roi > 0 ? "+" : ""}${Math.round(roi)}% ROI` }), ` · bought ${fmtMoney(n(cost))} → sold ${fmtMoney(n(sold))}`) : h("span", { class: "muted", text: "no sales on record" }));
 
   const pc = (v) => `${v > 0 ? "+" : ""}${Math.round(v)}%`;
@@ -68,7 +72,7 @@ export async function renderTmDeals(box) {
   function toggle(g) {
     if (UI.open === g.k) { UI.open = null; return paint(); }
     UI.open = g.k;
-    if (!marks.has(g.k)) { UI.stay.add(g.k); const m = { k: g.k, mark: "seen", note: null, at: new Date().toISOString() }; marks.set(g.k, m); sb.from("tm_marks").upsert(m, { onConflict: "owner_id,k" }).then(({ error }) => { if (error) { marks.delete(g.k); toast(niceError(error), "error"); } }); }
+    if (!marks.has(g.k)) { UI.stay.add(g.k); const m = { k: g.k, mark: "seen", note: null, paid: null, at: new Date().toISOString() }; marks.set(g.k, m); sb.from("tm_marks").upsert(m, { onConflict: "owner_id,k" }).then(({ error }) => { if (error) { marks.delete(g.k); toast(niceError(error), "error"); } }); }
     paint();
   }
   function row(g) {
@@ -78,7 +82,7 @@ export async function renderTmDeals(box) {
         h("button", { type: "button", class: "tl-name", "aria-expanded": String(open) }, h("b", { text: g.name }), h("small", { text: [r.venue, [r.city, r.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") }), held || fresh(g) ? h("span", { class: "tl-tags" }, held ? h("i", { text: `You hold ${held}` }) : "", fresh(g) ? h("i", { text: "New dates" }) : "") : ""),
         h("span", { class: "tl-date" }, fmtDate(day(r)).replace(/, \d{4}$/, ""), g.rows.length > 1 ? h("small", { text: `${g.rows.length} dates` }) : ""),
         h("span", { class: "tl-offer", text: g.offers.map((o) => OFFER[o]?.t).join(", ") || "–" }),
-        h("span", { class: "tl-n", "data-l": "Cost" }, g.m?.cost || j.cost ? h("b", { text: fmtMoney(Math.round(g.m?.cost || j.cost)) }) : h("span", { class: "tl-no", text: "–" })),
+        h("span", { class: "tl-n", "data-l": "Cost" }, (g.m?.c || g.c) ? h("b", { class: (g.m?.c || g.c).src === "est" ? "tl-est" : "", title: costTip(g.m?.c || g.c), text: costText(g.m?.c || g.c) }) : h("span", { class: "tl-no", text: "–" })),
         h("span", { class: "tl-n", "data-l": "Vivid" }, vividPrice(g.m?.vv || g.rows.map((q) => hits[q.id]?.vv).find(Boolean), g.name)),
         h("span", { class: "tl-n tl-sh" }, g.m?.other ? fmtMoney(Math.round(g.m.other)) : h("span", { class: "tl-no", text: "–" })),
         h("span", { class: "tl-sig" }, h("span", { class: `pill ${tone}`, text: g.m?.room != null ? `${sig} ${pc(g.m.room * 100)}` : sig })),
@@ -98,22 +102,25 @@ export async function renderTmDeals(box) {
     const { r } = g, best = g.rows.find((q) => q.id === g.m?.id) || g.rows.find((q) => hits[q.id]);
     const note = h("input", { value: m?.note || "", placeholder: "Your note…", maxlength: "1000", "aria-label": `Note on ${g.name}`, onchange: (e) => { UI.stay.add(g.k); setMark(g, null, e.target.value.trim()); } });
     const kv = (k, ...v) => h("div", {}, h("small", { text: k }), h("span", {}, v));
-    const shown = best || r;
+    const shown = best || r, c = g.m?.c || costOf(shown, hits[shown.id], m?.paid), vb = n(hits[shown.id]?.vv?.b), full = c?.src === "tm" && shown.offers.includes("2for1") && c.v > shown.lo * 1.1;
+    const paid = h("input", { type: "number", min: "0", step: "0.01", inputmode: "decimal", class: "tl-paid", value: m?.paid ?? "", placeholder: "Checkout price per seat", "aria-label": `Checkout price per seat for ${g.name}`, onchange: (e) => { UI.stay.add(g.k); setMark(g, null, undefined, Number(e.target.value) > 0 ? Number(e.target.value) : null); } });
     return h("div", { class: "tl-detail" },
       h("div", { class: "tl-links" }, shown.url ? h("a", { class: "btn small primary", href: shown.url, target: "_blank", rel: "noopener noreferrer", text: "Ticketmaster ↗" }) : "", vividBtn(hits[shown.id]?.vv, g.name)),
+      c ? h("p", { class: "tl-math" }, "Your cost with fees ", h("b", { text: `${c.src === "est" ? "about " : ""}${fmtMoney(c.v, true)}` }), c.src === "you" ? " (from your checkout)" : c.src === "est" ? " (estimate, check Ticketmaster)" : ` (cheapest left, checked ${ago(hits[shown.id].at)})`,
+        vb ? [" · Vivid get-in ", h("b", { text: fmtMoney(vb, true) }), " · ", h("b", { class: vb > c.v ? "up" : "down", text: `${vb >= c.v ? "+" : "-"}${fmtMoney(Math.abs(vb - c.v), true)} a ticket` }), h("span", { class: "muted", text: " before your selling fee" })] : "", full ? h("span", { class: "muted small", text: " The 2-for-1 price isn't showing as the cheapest ticket, so this is the regular price. It may be sold out or need the code." }) : "") : "",
       h("div", { class: "tl-kv" }, kv("Listed price", Number.isFinite(g.lo) ? (g.hi > g.lo ? `${fmtMoney(g.lo)} to ${fmtMoney(g.hi)}` : fmtMoney(g.lo)) : "not shown"),
         kv("Offer", g.offers.map((o) => OFFER[o] && h("button", { type: "button", class: "code", title: OFFER[o].tip, disabled: !OFFER[o].code, onclick: () => copyText(OFFER[o].code, `Copied ${OFFER[o].code}`) }, OFFER[o].t + (OFFER[o].code ? ` · ${OFFER[o].code}` : "")))),
         g.m?.avg ? kv("Average resale sale", fmtMoney(g.m.avg)) : "", r.sp ? kv("Spotify listeners", r.sp >= 1e6 ? `${(r.sp / 1e6).toFixed(1)}M` : `${Math.round(r.sp / 1e3)}K`) : "", r.genre ? kv("Type", r.genre) : "", r.onsale_at ? kv("On sale since", fmtDate(r.onsale_at.slice(0, 10))) : ""),
-      g.offers.includes("2for1") ? "" : h("p", { class: "muted small", text: "The saving on this offer isn't published, so cost is the full listed price plus fees. You may pay less." }),
+      g.offers.includes("2for1") ? "" : h("p", { class: "muted small", text: "The saving on this offer isn't published, so an estimated cost is the full price plus fees. You may pay less." }),
       h("div", { class: "tmd-books" }, book("You", "me", n(x?.my_n), n(x?.my_roi), x?.my_cost, x?.my_sold), book("PLT", "plt", n(x?.plt_n), n(x?.plt_roi), x?.plt_cost, x?.plt_sold),
         g.rows.filter((q) => q.held).slice(0, 3).map((q) => h("div", {}, h("span", { class: "pill warn", text: `You hold ${q.held.q}` }), ` for ${fmtDate(day(q))}, bought at ${fmtMoney(n(q.held.c))}`)),
         g.rows.filter((q) => q.here).slice(0, 3).map((q) => h("div", {}, h("span", { class: `pill ${n(q.here.roi) < 0 ? "bad" : "good"}`, text: "Same show" }), ` you sold ${q.here.n === 1 ? "once" : `${q.here.n} times`} for ${fmtDate(day(q))} at ${fmtMoney(n(q.here.sold))}, ${Math.round(q.here.roi)}% ROI`))),
       vividRow(g, best || r),
       best && (hits[best.id].tm || hits[best.id].iq) ? marketLine({ ...hits[best.id], d: day(best), vv: null }, hits[best.id].at) : marketSlot(market, { name: g.name, date: day(r), city: r.city, venue: r.venue, eventId: r.id }),
-      h("div", { class: "table-wrap" }, h("table", { class: "small" }, h("thead", {}, h("tr", {}, ["Date", "Show", "Listed", "Offer", "Vivid get-in", "Average sale", ""].map((t) => h("th", { text: t })))), h("tbody", {}, g.rows.map((d) => { const s = hits[d.id];
-        return h("tr", {}, h("td", { text: `${fmtDate(day(d))}, ${clock(d)}` }), h("td", { text: d.name }), h("td", { class: "num", text: d.lo ? (d.hi > d.lo ? `${fmtMoney(d.lo)} to ${fmtMoney(d.hi)}` : fmtMoney(d.lo)) : "—" }), h("td", { text: d.offers.map((o) => OFFER[o]?.t).join(", ") || "—" }),
+      h("div", { class: "table-wrap" }, h("table", { class: "small" }, h("thead", {}, h("tr", {}, ["Date", "Show", "Listed", "Offer", "Cost with fees", "Vivid get-in", "Average sale", ""].map((t) => h("th", { text: t })))), h("tbody", {}, g.rows.map((d) => { const s = hits[d.id];
+        return h("tr", {}, h("td", { text: `${fmtDate(day(d))}, ${clock(d)}` }), h("td", { text: d.name }), h("td", { class: "num", text: d.lo ? (d.hi > d.lo ? `${fmtMoney(d.lo)} to ${fmtMoney(d.hi)}` : fmtMoney(d.lo)) : "—" }), h("td", { text: d.offers.map((o) => OFFER[o]?.t).join(", ") || "—" }), h("td", { class: "num", title: costTip(costOf(d, s, m?.paid)), text: costText(costOf(d, s, m?.paid)) }),
           h("td", {}, vividPrice(s?.vv, g.name)), h("td", { text: s ? [s.tm?.avg && `TicketMetric ${fmtMoney(s.tm.avg)}`, s.iq?.avg && `DataIQ ${fmtMoney(s.iq.avg)}`].filter(Boolean).join(" · ") || "no sales yet" : "—" }), h("td", {}, h("a", { href: d.url, target: "_blank", rel: "noopener noreferrer", text: "Tickets ↗" }))); })))),
-      h("div", { class: "tl-foot" }, note, m ? h("small", { class: "muted", text: `${m.mark === "seen" ? "Looked at" : `Marked ${MARK[m.mark][2]}`} ${ago(m.at)}` }) : ""));
+      h("div", { class: "tl-foot" }, note, paid, m ? h("small", { class: "muted", text: `${m.mark === "seen" ? "Looked at" : `Marked ${MARK[m.mark][2]}`} ${ago(m.at)}` }) : ""));
   }
 
   const top = h("div", { class: "tmd-status" }), bar = h("div", {}), out = h("div", { class: "tl" });
@@ -122,7 +129,7 @@ export async function renderTmDeals(box) {
   const until = { today: 1, week: 7, month: 30 }, now = Date.now();
   const base = (g) => (UI.verdict === "all" || (UI.verdict === "held" ? g.rows.some((r) => r.held || r.here) : g.j.v === UI.verdict)) && (UI.major === "All" || g.r.major === UI.major) && (UI.offer === "all" || g.offers.includes(UI.offer)) && (!UI.state || g.r.state === UI.state)
     && (UI.when === "all" || g.rows.some((r) => Date.parse(r.starts_at) - now < until[UI.when] * 86400000)) && (!UI.q || `${g.name} ${g.rows.map((r) => r.name).join(" ")} ${g.r.venue} ${g.r.city} ${g.r.state}`.toLowerCase().includes(UI.q.toLowerCase().trim()));
-  const COLS = [["name", "Show", (g) => g.name.toLowerCase(), 1], ["date", "Date", (g) => g.r.starts_at, 1], ["offer", "Offer", (g) => g.offers.join(), 1], ["cost", "Cost", (g) => g.m?.cost || g.j.cost, 1, "Cheapest ticket after the offer, with about 27% fees"], ["vivid", "Vivid get-in", (g) => n(g.m?.vv?.b) || null, -1, "Lowest ticket on Vivid before fees, with the all-in price under it. Click it to open the show on Vivid."], ["resale", "SH / SG", (g) => g.m?.other, -1, "Lowest ticket on StubHub or SeatGeek at the last check"], ["best", "Verdict", (g) => (g.m?.room != null ? (g.m.room >= 0.3 && !g.m.slow ? 7000 : g.m.room >= 0 ? 6000 : 5000) + g.m.room * 100 : g.j.s), -1, "Vivid get-in before fees compared with your cost (StubHub or SeatGeek if Vivid has no price yet). Slow seller: few are selling next to how many are listed. Without a market check, it goes by past sales."], ["week", "Sold/wk", (g) => g.m?.week, -1, "Resale tickets sold in the last 7 days"], ["you", "You", (g) => { const x = g.rows.find((q) => q.h)?.h; return x?.my_n ? n(x.my_roi) : null; }, -1, "Your ROI and number of sales"], ["plt", "PLT", (g) => { const x = g.rows.find((q) => q.h)?.h; return x?.plt_n ? n(x.plt_roi) : null; }, -1, "PLT ROI and number of sales"], ["added", "Newest", (g) => g.first, -1]];
+  const COLS = [["name", "Show", (g) => g.name.toLowerCase(), 1], ["date", "Date", (g) => g.r.starts_at, 1], ["offer", "Offer", (g) => g.offers.join(), 1], ["cost", "Cost", (g) => (g.m?.c || g.c)?.v, 1, "What one ticket costs you with fees. ~ means it's an estimate because there's no real price yet."], ["vivid", "Vivid get-in", (g) => n(g.m?.vv?.b) || null, -1, "Lowest ticket on Vivid before fees, with the all-in price under it. Click it to open the show on Vivid."], ["resale", "SH / SG", (g) => g.m?.other, -1, "Lowest ticket on StubHub or SeatGeek at the last check"], ["best", "Verdict", (g) => (g.m?.room != null ? (g.m.room >= 0.3 && !g.m.slow ? (g.m.real ? 7000 : 6500) : g.m.room >= 0 ? 6000 : 5000) + g.m.room * 100 : g.j.s), -1, "Vivid get-in before fees compared with your cost (StubHub or SeatGeek if Vivid has no price yet). Slow seller: few are selling next to how many are listed. Without a market check, it goes by past sales."], ["week", "Sold/wk", (g) => g.m?.week, -1, "Resale tickets sold in the last 7 days"], ["you", "You", (g) => { const x = g.rows.find((q) => q.h)?.h; return x?.my_n ? n(x.my_roi) : null; }, -1, "Your ROI and number of sales"], ["plt", "PLT", (g) => { const x = g.rows.find((q) => q.h)?.h; return x?.plt_n ? n(x.plt_roi) : null; }, -1, "PLT ROI and number of sales"], ["added", "Newest", (g) => g.first, -1]];
   const sorted = (l) => { const [k, d] = UI.sort, f = COLS.find((c) => c[0] === k)[2]; return [...l].sort((a, b) => { const x = f(a), y = f(b); return x == null || y == null ? (x == null) - (y == null) : (typeof x === "number" ? x - y : String(x).localeCompare(String(y))) * d || a.r.starts_at.localeCompare(b.r.starts_at); }); };
   function paint() {
     const hits = groups.filter(base), tabs = [["new", "New to you"], ["play", "Plays"], ["watch", "Watching"], ["pass", "Passed"], ["seen", "Looked at"], ["all", "All"]], pick = (k) => (k === "all" ? hits : hits.filter((g) => markOf(g) === k || (k === "new" && ((fresh(g) && markOf(g) !== "pass") || UI.stay.has(g.k)))));
