@@ -482,7 +482,7 @@ const slimIq = slimBy(IQ_KEEP), slimTm = slimBy(TM_KEEP);
 
 // a DataPLT tab to ask from: one you have open, or a pinned one on its lightest page that is closed again afterwards
 async function dpTab() {
-  const open = (await chrome.tabs.query({ url: DP + '/*' })).filter((t) => !t.discarded);
+  const open = (await chrome.tabs.query({ url: DP + '/*' })).filter((t) => !t.discarded).sort((x, y) => (y.lastAccessed || 0) - (x.lastAccessed || 0)); // the tab you used last
   if (open.length) return { id: open[0].id, ours: false };
   const t = await chrome.tabs.create({ url: DP + '/presale-calls', active: false, pinned: true });
   await new Promise((res) => { const f = (id, info) => { if (id === t.id && info.status === 'complete') { chrome.tabs.onUpdated.removeListener(f); res(); } }; chrome.tabs.onUpdated.addListener(f); setTimeout(res, 20000); });
@@ -554,10 +554,22 @@ async function marketRun() {
 const dpTime = (t) => { const d = Date.parse(String(t || '').replace(',', '')); return Number.isFinite(d) ? new Date(d).toISOString() : null; };
 const dpShows = (rows) => (rows || []).map((r) => ({ key: [r.ticket_url || r.event_name + '|' + r.location, r.event_date, r.presale_date_time, r.presale_name].join('\u0001'), pre: dpTime(r.presale_date_time), pub: dpTime(r.public_sale_date_time), row: Object.fromEntries(Object.entries(r).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length))) }));
 // one refresh: the next 7 days of Shows On Sale in a single pull, plus your Presale Sheet and the Presale Calls
+// DataPLT only renews its sign-in in a tab you're using, so a hidden tab can look signed out when you aren't.
+// Ask for a refresh only when a tab really is signed in; with none open, try a background tab at most every 4 hours.
+const dpSignedIn = async (id) => { try { const [r] = await chrome.scripting.executeScript({ target: { tabId: id }, world: 'MAIN', func: () => { try { const s = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((x) => /^sb-.*-auth-token$/.test(x)))); return !!(s && s.access_token && (!s.expires_at || s.expires_at * 1000 > Date.now() + 60000)); } catch (e) { return false; } } }); return !!(r && r.result); } catch (e) { return false; } };
+async function dpReady() {
+  const open = (await chrome.tabs.query({ url: DP + '/*' })).filter((t) => !t.discarded).sort((x, y) => (y.lastAccessed || 0) - (x.lastAccessed || 0)); // the tab you used last
+  if (open.length) return dpSignedIn(open[0].id);
+  const { dpTry = 0 } = await chrome.storage.local.get('dpTry');
+  if (Date.now() - dpTry < 4 * 3600000) return false;
+  await chrome.storage.local.set({ dpTry: Date.now() });
+  const t = await dpTab(); try { for (let i = 0; i < 4; i++) { if (await dpSignedIn(t.id)) return true; await wait(2000); } return false; } finally { if (t.ours) chrome.tabs.remove(t.id).catch(() => {}); }
+}
 async function dpRun() {
   if (dpBusy || marketBusy) return;
   dpBusy = true;
   try {
+    if (!(await dpReady())) { dpBusy = false; return; }
     const job = await rpc('dp_take_with_key', {});
     if (job && job.id) {
       const r = await dpAsk(['/api/shows-on-sale/live?date_opt=8&sale_type=6&countries=US&countries=CA', '/api/presale-sheet', '/api/presale-calls/weeks']);
@@ -580,7 +592,9 @@ handlers.dpNow = async () => { await dpRun(); return {}; };
 
 // Anything you look at yourself on DataPLT is copied to the hub, so it costs no extra search there.
 const dpSeenParams = (u) => { const g = (k) => u.searchParams.get(k) || undefined, all = (k) => { const v = u.searchParams.getAll(k); return v.length ? v : undefined; }; return { g, all }; };
+let dpNudge = 0;
 handlers.dpSeen = async ({ url, body }) => {
+  if (Date.now() - dpNudge > 10 * 60000) { dpNudge = Date.now(); setTimeout(() => dpRun(), 8000); } // you're on DataPLT now, so any refresh that's due can run
   const u = new URL(url, DP), { g, all } = dpSeenParams(u), path = u.pathname;
   if (Number(g('offset') || 0) > 0 || g('exchange') || g('event_id') || g('artist_id') || g('adv')) return {}; // only plain first pages
   if (path === '/api/shows-on-sale/live' || path === '/api/shows-on-sale') { if (Array.isArray(body.rows)) await rpc('dp_save_with_key', { p_id: null, p_shows: dpShows(body.rows), p_docs: null, p_error: null, p_pause: false }); return {}; }
