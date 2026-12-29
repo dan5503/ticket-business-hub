@@ -3,6 +3,7 @@ import { sb, h, fetchAll, roiTier, ROI_TIERS, fmtMoney, fmtInt, fmtDate, todayIS
 import { loadPrefs, arrange } from "./layout.js";
 import { buyScore } from "./learning.js";
 import { loadMarket, marketSlot } from "./market.js";
+import { loadMovers } from "./movers.js";
 import { starredSoon, passwords } from "./dataplt.js";
 
 const NY = "America/New_York";
@@ -38,6 +39,7 @@ export async function renderToday(root) {
       .sort((a, b) => Math.abs(b.pct_1d || 0) - Math.abs(a.pct_1d || 0)).slice(0, 4);
   }).catch(() => []);
   const healthP = sb.rpc("hub_health").then((r) => (r.error ? [] : r.data || []), () => []);
+  const moversLeft = loadMovers().catch(() => []);
   const bigP = sb.from("deal_alerts_pending").select("id,kind,subject,artists,starts_at,ends_at,link,score,my_n,plt_n").gte("score", 75).order("score", { ascending: false }).limit(6).then((r) => r.data || [], () => []);
   const dropsP = sb.from("drop_picks").select("id,event_id,site,artist,event_name,venue,event_date,section,qty,price,pinged_at,buy_link,my_n,my_roi,plt_n,plt_roi,basis,est_roi,verdict,resale_min,resale_n,source,row_name,available,vivid_url,vivid_level_floor").is("dismissed_at", null).gte("pinged_at", new Date(Date.now() - 48 * 3600000).toISOString()).order("est_roi", { ascending: false }).limit(10).then((r) => r.data || [], () => []);
   const staleP = sb.from("stale_inventory").select("artist,venue,event_date,days_left,left_qty,left_cost,breakeven_per,sold_qty,last_sale,expected_profit,recent_per,recent_n,reason").order("event_date").limit(30).then((r) => r.data || [], () => []);
@@ -67,7 +69,7 @@ export async function renderToday(root) {
 
   // ---------- cards ----------
   // title "Bought today · 12 tix · $1,200" → title "Bought today" + grey details; the plain title is the card's key for moving it
-  const ACCENT = { "drops worth a look": "green", "sell soon": "orange", "to do": "pink", "needs you now": "red", deadlines: "pink", money: "gold", "bought today": "cyan", "latest sales": "green", "shows this week": "orange", "worth a look": "violet" };
+  const ACCENT = { "selling, seats left": "green", "drops worth a look": "green", "sell soon": "orange", "to do": "pink", "needs you now": "red", deadlines: "pink", money: "gold", "bought today": "cyan", "latest sales": "green", "shows this week": "orange", "worth a look": "violet" };
   const card = (title, href, body, cls = "", extra = null) => {
     const [main, ...meta] = title.replace(/^⚠\s*/, "").split(" · ");
     const key = main.toLowerCase().trim();
@@ -266,6 +268,11 @@ export async function renderToday(root) {
   const stars = await starredSoon();
   if (stars.length) blocks.push(card("On sale soon · your starred shows", "#shows", h("ul", { class: "today-list" }, stars.slice(0, 10).map((x) => h("li", {},
     h("span", {}, /^https:\/\//.test(x.u || "") ? h("a", { href: x.u, target: "_blank", rel: "noopener noreferrer" }, h("b", { text: x.n })) : h("b", { text: x.n }), ` · ${when(x.at)} ET`), h("span", { class: "sub dp" }, x.v || "", x.p ? " · " : "", x.p ? passwords({ presale_password: x.p }) : ""))))));
+  // ---------- selling on resale while primary still has seats ----------
+  const mv = (await moversLeft).filter((m) => m.strong);
+  if (mv.length) blocks.push(card(`Selling, seats left · ${fmtInt(mv.length)} show${mv.length === 1 ? "" : "s"}`, "#deals/movers", h("ul", { class: "today-list" }, mv.slice(0, 6).map((m) => h("li", {},
+    h("a", { href: "#deals/movers" }, m.first && Date.now() - Date.parse(m.first) < 864e5 ? h("span", { class: "pill warn", text: "New" }) : null, h("b", { text: m.name }), ` · ${m.city} · ${fmtDate(m.d)}`),
+    h("span", { class: "sub", text: `${fmtInt(m.left_n)} primary left from ${fmtMoney(Math.round(m.lo))} · resale from ${fmtMoney(Math.round(m.low))} · ${fmtInt(m.s7)} sold this week` }))))));
   const marketRows = await loadMarket();
   blocks.push(card(`Sell soon · ${fmtInt(st.length)} show${st.length === 1 ? "" : "s"} · ${fmtMoney(atRisk, true)} at cost`, "#inventory", st.length ? h("ul", { class: "today-list" }, st.slice(0, 8).map((s) => {
     const [pt, pc] = PILL[s.reason] || ["", ""];

@@ -1,0 +1,1 @@
+-- private.vv_candidates also tries a venue's former name, e.g. "Benchmark International Arena (Formerly Amalie Arena)". Applied 2026-12-29 as vivid_former_venue_names.

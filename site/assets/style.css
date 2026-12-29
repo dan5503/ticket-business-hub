@@ -1161,7 +1161,7 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .vt-line .vt-u.muted, .vt-line .vt-p.muted { padding-left: 10px; font-size: 13px; }
 @media (max-width: 760px) { .vt-p .vt-copy { padding: 6px 4px; } .vt-line .num { letter-spacing: -1px; } }
 /* Ticketmaster live deals */
-.tmd-src { margin-bottom: 14px; }
+.tmd-src { margin-bottom: 14px; flex-wrap: wrap; max-width: 100%; } @media (max-width: 760px) { .tmd-src button { font-size: 13px; padding-inline: 10px; } }
 .tmd-status { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
 .tmd-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; } .tmd-filters input[type=search] { flex: 1 1 240px; min-width: 0; } .tmd-filters select { flex: 0 1 auto; }
 .tmd-books { display: grid; gap: 4px; font-size: 13px; } .tmd-book > b { display: inline-block; min-width: 36px; } .tmd-book.me > b { color: #7db4ff; } .tmd-book.plt > b { color: #d39bff; }
@@ -1181,6 +1181,7 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .tl-date { font-size: 13.5px; white-space: nowrap; } .tl-date small { display: block; color: var(--text-2); font-size: 12px; } .tl-offer { font-size: 12.5px; color: var(--text-2); }
 .tl-n { text-align: right; font-size: 14px; white-space: nowrap; } .tl-n small { color: var(--text-2); } .tl-no { color: var(--text-2); opacity: .6; }
 .vv { text-decoration: none; color: var(--text-2); font-size: 12.5px; white-space: nowrap; } .vv b { color: #2bd68f; font-size: 14px; } .vv small { color: var(--text-2); font-size: 11.5px; } .tl-n .vv small { display: block; } .vv:hover b { text-decoration: underline; }
+.tl-tags .mv-left { display: none; color: var(--text-2); font-weight: 400; } @media (max-width: 1150px) { .tl-tags .mv-left { display: inline; } }
 .tl-marks { display: flex; gap: 4px; justify-content: flex-end; } .tl-row .tl-m { width: 32px; height: 32px; min-height: 0; padding: 0; justify-content: center; font-size: 14px; color: var(--text-2); }
 .tl-row .tl-m.on { color: #fff; } .tl-m.on.good { background: #12784f; } .tl-m.on.warn { background: #86630a; } .tl-m.on.bad { background: #8d2c42; }
 .tl-item.is-pass > .tl-row, .tl-item.is-seen:not(.open) > .tl-row { opacity: .7; } .tl-item.is-play { box-shadow: inset 3px 0 #2bd68f; } .tl-item.is-watch { box-shadow: inset 3px 0 #ffc83d; }

@@ -6,6 +6,7 @@
 import { sb, h, fetchAll, fmtInt, fmtDate, fmtMoney, toast, niceError, todayISO } from "./common.js";
 import { arrange } from "./layout.js";
 import { renderTmDeals } from "./tmdeals.js";
+import { renderMovers } from "./movers.js";
 
 const MAILBOX = "danielbehman@primelioninc.com";
 const UI = { tab: "presale", show: 60, dtab: "active", dshow: 40, stab: "open", sshow: 60, sort: { presales: "smart", deals: "newest", signups: "smart" } };
@@ -23,16 +24,17 @@ function until(iso) {
 }
 
 export const renderPresales = (root) => renderInbox(root, "presales");
-// Deals has two sources: Ticketmaster's own live deals page, and offers from your inbox
+// Deals has three sources: shows selling on resale with primary seats left, Ticketmaster's own live deals page, and offers from your inbox
 let source = "live"; try { source = localStorage.getItem("hub-deals-src") || "live"; } catch {}
-export async function renderDeals(root) {
+export async function renderDeals(root, args = []) {
+  if (args[0] === "movers") source = "movers"; // opened from Today
   const box = h("div", {}), tabs = h("div", { class: "vt-tabs tmd-src" });
   let stop = null, turn = 0;
   async function show() {
     const my = ++turn; if (typeof stop === "function") stop(); stop = null;
-    tabs.replaceChildren(...[["live", "Live on Ticketmaster"], ["email", "From your email"]].map(([k, t]) => h("button", { type: "button", class: source === k ? "on" : "", "aria-pressed": String(source === k), onclick: () => { source = k; try { localStorage.setItem("hub-deals-src", k); } catch {} show(); } }, t)));
+    tabs.replaceChildren(...[["live", "Live on Ticketmaster"], ["movers", "Selling, seats left"], ["email", "From your email"]].map(([k, t]) => h("button", { type: "button", class: source === k ? "on" : "", "aria-pressed": String(source === k), onclick: () => { source = k; try { localStorage.setItem("hub-deals-src", k); } catch {} show(); } }, t)));
     const el = h("div", {}); box.replaceChildren(el);
-    try { const s = source === "live" ? await renderTmDeals(el) : await renderInbox(el, "deals"); if (my === turn) stop = s; else if (typeof s === "function") s(); }
+    try { const s = source === "live" ? await renderTmDeals(el) : source === "movers" ? await renderMovers(el) : await renderInbox(el, "deals"); if (my === turn) stop = s; else if (typeof s === "function") s(); }
     catch (e) { if (my === turn) el.replaceChildren(h("p", { class: "down", text: niceError(e) })); }
   }
   root.replaceChildren(tabs, box);
