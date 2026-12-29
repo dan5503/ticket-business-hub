@@ -1164,13 +1164,36 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .tmd-src { margin-bottom: 14px; }
 .tmd-status { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
 .tmd-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; } .tmd-filters input[type=search] { flex: 1 1 240px; min-width: 0; } .tmd-filters select { flex: 0 1 auto; }
-.tmd-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(470px, 100%), 1fr)); align-items: start; }
-.tmd { display: grid; gap: 9px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 13px; background: var(--panel-2); min-width: 0; }
-.tmd.is-play { border-color: rgba(43,214,143,.6); } .tmd.is-watch { border-color: rgba(255,200,61,.55); } .tmd.is-pass, .tmd.is-seen { opacity: .72; }
-.tmd-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; } .tmd-name { flex: 1 1 200px; min-width: 0; } .tmd-name a { font-weight: 700; font-size: 16px; color: var(--text); overflow-wrap: anywhere; } .tmd-name small { display: block; color: var(--text-2); font-size: 13px; }
-.tmd-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13.5px; }
 .tmd-books { display: grid; gap: 4px; font-size: 13px; } .tmd-book > b { display: inline-block; min-width: 36px; } .tmd-book.me > b { color: #7db4ff; } .tmd-book.plt > b { color: #d39bff; }
-.tmd-act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .tmd-act input { flex: 1 1 130px; min-width: 0; }
-.tmd-act button.on { font-weight: 700; color: #fff; border-color: currentColor; background: #46506a; } .tmd-act button.on.good { background: #12784f; } .tmd-act button.on.warn { background: #86630a; } .tmd-act button.on.bad { background: #8d2c42; }
 @media (max-width: 760px) { .tmd-filters select { flex: 1 1 45%; } }
 @media (max-width: 760px) { .tmd-filters { display: grid; grid-template-columns: 1fr 1fr; } .tmd-filters input[type=search] { grid-column: 1 / -1; } .tmd-filters select { width: 100%; min-width: 0; } }
+
+/* deals as a list: one line per show */
+.tl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; } .tl-bar input[type=search] { flex: 1 1 200px; min-width: 0; } .tl-bar > button, .tl-sort { flex: none; }
+.tl { border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: var(--panel-2); }
+.tl-row { display: grid; grid-template-columns: minmax(180px, 1.7fr) 74px 104px 62px 84px minmax(120px, .8fr) 62px 84px 84px 108px; gap: 0 10px; align-items: center; padding: 7px 14px; }
+.tl-item { border-top: 1px solid var(--line); } .tl-item > .tl-row { cursor: pointer; } .tl-item > .tl-row:hover, .tl-item.open { background: rgba(255,255,255,.035); }
+.tl-head { background: rgba(0,0,0,.22); padding-block: 6px; font-size: 12.5px; color: var(--text-2); } .tl-head button { background: none; border: 0; box-shadow: none; padding: 4px 0; min-height: 0; color: inherit; font-size: inherit; font-weight: 600; text-align: left; justify-content: flex-start; white-space: nowrap; } .tl-head button.on { color: var(--text); }
+.tl-head .tl-h-cost, .tl-head .tl-h-resale, .tl-head .tl-h-week, .tl-head .tl-h-you, .tl-head .tl-h-plt { text-align: right; justify-content: flex-end; } .tl-head > span { text-align: right; }
+.tl-row .tl-name { background: none; border: 0; box-shadow: none; padding: 0; min-height: 0; text-align: left; display: block; min-width: 0; width: 100%; font-weight: 400; color: var(--text); }
+.tl-name b { display: block; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tl-name small { display: block; color: var(--text-2); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-tags { display: flex; gap: 8px; } .tl-tags i { font-style: normal; font-size: 12px; font-weight: 700; color: #ffc83d; }
+.tl-date { font-size: 13.5px; white-space: nowrap; } .tl-date small { display: block; color: var(--text-2); font-size: 12px; } .tl-offer { font-size: 12.5px; color: var(--text-2); }
+.tl-n { text-align: right; font-size: 14px; white-space: nowrap; } .tl-n small { color: var(--text-2); } .tl-no { color: var(--text-2); opacity: .6; }
+.tl-marks { display: flex; gap: 4px; justify-content: flex-end; } .tl-row .tl-m { width: 32px; height: 32px; min-height: 0; padding: 0; justify-content: center; font-size: 14px; color: var(--text-2); }
+.tl-row .tl-m.on { color: #fff; } .tl-m.on.good { background: #12784f; } .tl-m.on.warn { background: #86630a; } .tl-m.on.bad { background: #8d2c42; }
+.tl-item.is-pass > .tl-row, .tl-item.is-seen:not(.open) > .tl-row { opacity: .7; } .tl-item.is-play { box-shadow: inset 3px 0 #2bd68f; } .tl-item.is-watch { box-shadow: inset 3px 0 #ffc83d; }
+.tl-detail { display: grid; gap: 11px; padding: 6px 16px 16px; min-width: 0; } .tl-detail p { margin: 0; }
+.tl-kv { display: flex; flex-wrap: wrap; gap: 8px 26px; } .tl-kv small { display: block; color: var(--text-2); font-size: 12px; } .tl-kv span { font-weight: 600; }
+.tl-foot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; } .tl-foot input { flex: 1 1 220px; min-width: 0; }
+.tl-more { width: 100%; border-radius: 0; border-width: 1px 0 0; } .tl-empty { padding: 14px; margin: 0; }
+@media (max-width: 1150px) and (min-width: 761px) { .tl-row { grid-template-columns: minmax(150px, 1.7fr) 66px 58px 76px 126px 76px 76px 106px; } .tl-offer, .tl-hide, .tl-head .tl-h-offer, .tl-head .tl-h-week { display: none; } }
+@media (min-width: 761px) { .tl-sort { display: none; } }
+@media (max-width: 760px) {
+  .tl-head { display: none; } .tl-item:first-child { border-top: 0; }
+  .tl-item > .tl-row { grid-template-columns: repeat(4, auto) 1fr; gap: 6px 14px; padding: 11px 12px; }
+  .tl-name { grid-column: 1 / 5; } .tl-date { grid-column: 5; text-align: right; } .tl-offer, .tl-hide { display: none; }
+  .tl-n { text-align: left; order: 2; } .tl-n::before { content: attr(data-l); display: block; font-size: 11.5px; color: var(--text-2); font-weight: 400; }
+  .tl-sig { grid-column: 1 / 4; order: 3; } .tl-marks { grid-column: 4 / 6; order: 4; } .tl-row .tl-m { width: 40px; height: 38px; }
+  .tl-detail { padding: 4px 12px 14px; }
+}
