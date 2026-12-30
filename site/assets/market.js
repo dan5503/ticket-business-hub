@@ -47,19 +47,34 @@ export function pace(s) {
   return share < 0.1 ? ["bad", "Slow seller"] : share >= 0.5 ? ["good", "Selling fast"] : ["", "Steady"];
 }
 const bits = (a) => a.filter(Boolean).join(", ");
-// How many shows have a Vivid price, and one-click links that fill in the rest: the extension keeps the prices on any Vivid page you open.
-export async function vividNote(have, all, movers) {
-  const { data } = await sb.rpc("vivid_todo", { p_movers: movers }).then((r) => r, () => ({}));
-  const phone = matchMedia("(pointer: coarse)").matches;
-  return [h("p", { class: "muted small", text: `Vivid prices on ${have} of ${all} shows. Vivid is turning away the hub's automatic checks, so ${phone ? "open these in Chrome on your computer" : "click a name to open its Vivid page"}: every date on that page gets saved here within a few seconds.` }),
-    data?.length && !phone ? h("div", { class: "vv-todo" }, data.map((t) => h("a", { href: vividUrl(null, t.n), target: "_blank", rel: "noopener noreferrer", onclick: (e) => e.currentTarget.classList.add("did") }, t.n, t.c > 1 ? h("small", { text: ` ${t.c} shows` }) : ""))) : ""];
+// When is a Vivid click worth it? Only for a show that already looks good and has no Vivid price, or one over a day old.
+// Opening one artist's page saves every date on it, so a click counts for the artist. If nothing came back, it stops asking for 12 hours.
+const TRIED = "hub-vv-tried", onPhone = () => matchMedia("(pointer: coarse)").matches;
+const tried = () => { try { return JSON.parse(localStorage.getItem(TRIED)) || {}; } catch { return {}; } };
+const tryKey = (name) => searchName(name).toLowerCase();
+const markTried = (name) => { const now = Date.now(), t = Object.fromEntries(Object.entries({ ...tried(), [tryKey(name)]: now }).filter(([, at]) => now - at < 12 * 3600000)); try { localStorage.setItem(TRIED, JSON.stringify(t)); } catch {} };
+export function vividNeed(name, v, worth) {
+  if (!worth || onPhone() || (v?.b && !vividOld(v)) || Date.now() - (tried()[tryKey(name)] || 0) < 12 * 3600000) return null;
+  return v?.b ? "old" : "new";
+}
+const opened = (e, name, label) => { markTried(name); e.currentTarget.classList.add("did"); label.textContent = "Opened ✓"; };
+// The short list at the top: click these, ignore the rest. list = [{ name, v, need }], best first
+export function vividNote(list) {
+  if (onPhone()) return h("p", { class: "muted small", text: "Vivid prices only save when you open Vivid in Chrome on your computer." });
+  const go = [...new Map(list.filter((x) => x.need).map((x) => [tryKey(x.name), x])).values()];
+  if (!go.length) return h("div", { class: "vv-next done" }, h("b", { text: "✓ No Vivid clicks needed" }), h("span", { text: "Nothing that looks good is missing a fresh Vivid price." }));
+  return h("div", { class: "vv-next" }, h("b", { text: go.length === 1 ? "Click this one on Vivid" : `Click these on Vivid, best first` }), h("span", { text: "Each one opens in a new tab and its prices save here in a few seconds. Skip everything else." }),
+    h("div", { class: "vv-go-list" }, go.slice(0, 5).map((x) => { const label = h("span", { text: x.need === "old" ? "Update" : "Check" }); return h("a", { class: `vv-cta ${x.need}`, href: vividUrl(x.v, x.name), target: "_blank", rel: "noopener noreferrer", onclick: (e) => opened(e, x.name, label) }, h("b", { text: searchName(x.name) }), label); }), go.length > 5 ? h("small", { class: "muted", text: `${fmtInt(go.length - 5)} more can wait` }) : ""));
 }
 export const vividBtn = (v, name) => h("a", { class: "btn small vv-btn", href: vividUrl(v, name), target: "_blank", rel: "noopener noreferrer", title: v?.p ? "Opens this show on Vivid Seats" : "Searches Vivid Seats for it", text: "Vivid Seats ↗" });
 // Vivid's lowest ticket: before fees in green (the same price your Base Price extension shows), all-in small beside it
 export const vividUrl = (v, name) => (v?.p ? `https://www.vividseats.com${v.p}` : `https://www.vividseats.com/search?searchTerm=${encodeURIComponent(searchName(name))}`);
 export const vividOld = (v) => Boolean(v?.at) && Date.now() - Date.parse(v.at) > 24 * 3600000; // more than a day: prices have likely moved
-export function vividPrice(v, name, other) {
-  return h("a", { class: `vv ${v?.b ? (vividOld(v) ? "vv-old" : "") : "vv-go"}`, href: vividUrl(v, name), target: "_blank", rel: "noopener noreferrer", title: v?.b ? `Lowest ticket on Vivid before fees${v.at ? `, saved ${ago(v.at)}` : ""}. Click to open it on Vivid and update the price.` : "Look on Vivid" }, v?.b ? [h("b", { text: fmtMoney(Math.round(v.b)) }), v.a ? h("small", { text: `all-in ${fmtMoney(Math.round(v.a))}` }) : null, v.at ? h("small", { class: "vv-age", text: ago(v.at) }) : null] : ["Vivid ↗", other > 0 ? h("small", { class: "vv-alt", text: `others ${fmtMoney(Math.round(other))}` }) : null]);
+export function vividPrice(v, name, other, need) {
+  const link = { href: vividUrl(v, name), target: "_blank", rel: "noopener noreferrer" };
+  const price = v?.b ? [h("b", { text: fmtMoney(Math.round(v.b)) }), v.a ? h("small", { text: `all-in ${fmtMoney(Math.round(v.a))}` }) : null, v.at && !need ? h("small", { class: "vv-age", text: ago(v.at) }) : null] : null;
+  if (need) { const label = h("span", { text: need === "old" ? `Update, ${ago(v.at)}` : "Check Vivid" }); return h("span", { class: "vv vv-old" }, price, h("a", { ...link, class: `vv-cta ${need}`, title: "This one looks good. Open it on Vivid and the price saves here.", onclick: (e) => opened(e, name, label) }, label)); }
+  return h("a", { ...link, class: `vv ${v?.b ? (vividOld(v) ? "vv-old" : "") : "vv-go"}`, title: v?.b ? `Lowest ticket on Vivid before fees${v.at ? `, saved ${ago(v.at)}` : ""}. Click to open it on Vivid and update the price.` : "No need to check this one yet. Click if you want to look." }, price || ["Vivid ↗", other > 0 ? h("small", { class: "vv-alt", text: `others ${fmtMoney(Math.round(other))}` }) : null]);
 }
 // Is the market moving? What every seller together sold today and which way the price went. Never your own sales.
 export function marketMove(s) {

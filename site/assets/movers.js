@@ -2,7 +2,7 @@
 // Built from every DataIQ/TicketMetric answer already saved, so opening it never spends a search.
 import { sb, h, fmtMoney, fmtInt, fmtDate, toast, niceError } from "./common.js";
 import { loadMine, losing, mineTag, mineBlock } from "./mine.js";
-import { vividPrice, vividBtn, vividNote, watchMarket } from "./market.js";
+import { vividNeed, vividPrice, vividBtn, vividNote, watchMarket } from "./market.js";
 
 const MARK = { play: ["✓", "good", "Play"], watch: ["◉", "warn", "Keep an eye on"], pass: ["✕", "bad", "Pass"] };
 const UI = { mark: "open", sort: ["best", -1], open: null, q: "" };
@@ -28,7 +28,7 @@ export async function renderMovers(box) {
   const COLS = [["name", "Show", (r) => r.name.toLowerCase(), 1], ["date", "Date", (r) => r.d, 1], ["offer", "Seats left", (r) => r.left_n, 1, "Primary tickets left on Ticketmaster. Can include VIP packages and platinum."], ["cost", "Primary", (r) => n(r.lo), 1, "Cheapest primary ticket, fees included"],
     ["vivid", "Vivid get-in", (r) => n(r.vv?.b), -1, "Lowest ticket on Vivid before fees, with the all-in price under it"], ["resale", "SH / SG", (r) => Math.min(n(r.sh) || Infinity, n(r.sg) || Infinity), -1, "Lowest on StubHub or SeatGeek"],
     ["best", "Room", (r) => order.get(r.tm_id), -1, "Cheapest resale ticket anywhere compared with the cheapest primary ticket. Best first weighs room, how many sell, and how fast."], ["week", "Sold/wk", (r) => r.s7, -1, "Resale tickets sold in the last 7 days, counted by TicketMetric"], ["you", "You", (r) => (r.my_n ? n(r.my_roi) : null), -1], ["plt", "PLT", (r) => (r.plt_n ? n(r.plt_roi) : null), -1]];
-  const note = h("p", { class: "muted small" }), vnote = h("div", { class: "vv-note" }), tellVivid = () => vividNote(rows.filter((r) => r.vv?.b).length, rows.length, true).then((t) => vnote.replaceChildren(...t)), bar = h("div", {}), out = h("div", { class: "tl" });
+  const note = h("p", { class: "muted small" }), vnote = h("div", { class: "vv-note" }), tellVivid = () => vnote.replaceChildren(vividNote(rows.map((r) => ({ name: r.name, v: r.vv, need: vividNeed(r.name, r.vv, markOf(r) !== "pass") })))), bar = h("div", {}), out = h("div", { class: "tl" });
   const search = h("input", { type: "search", placeholder: "Search show, venue, city…", value: UI.q, oninput: (e) => { UI.q = e.target.value; paint(); } });
   const sorts = h("select", { class: "auto-w tl-sort", "aria-label": "Sort", onchange: (e) => { const c = COLS.find((x) => x[0] === e.target.value); UI.sort = [c[0], c[3]]; paint(); } }, COLS.map(([k, t]) => h("option", { value: k, text: k === "best" ? "Best first" : t, selected: UI.sort[0] === k })));
   function detail(r) {
@@ -46,7 +46,7 @@ export async function renderMovers(box) {
       h("div", { class: "tl-row", onclick: (e) => { if (!e.target.closest("button.tl-m, a")) { UI.open = open ? null : r.tm_id; paint(); } } },
         h("button", { type: "button", class: "tl-name", "aria-expanded": String(open) }, h("b", { text: r.name }), h("small", { text: `${String(r.venue).replace(/\s+-\s+Complex$/i, "")} · ${r.city}, ${r.state}` }), h("span", { class: "tl-tags" }, mineTag([mine[r.tm_id]]) || "", isNew(r) ? h("i", { text: "New" }) : "", h("i", { class: "mv-left", text: `${fmtInt(r.left_n)} left` }))),
         h("span", { class: "tl-date", text: fmtDate(r.d).replace(/, \d{4}$/, "") }), h("span", { class: "tl-offer", text: `${fmtInt(r.left_n)} left` }),
-        h("span", { class: "tl-n", "data-l": "Primary" }, h("b", { text: usd(r.lo) })), h("span", { class: "tl-n", "data-l": "Vivid" }, vividPrice(r.vv, r.name, other)), h("span", { class: "tl-n tl-sh" }, Number.isFinite(other) ? usd(other) : none()),
+        h("span", { class: "tl-n", "data-l": "Primary" }, h("b", { text: usd(r.lo) })), h("span", { class: "tl-n", "data-l": "Vivid" }, vividPrice(r.vv, r.name, other, vividNeed(r.name, r.vv, markOf(r) !== "pass"))), h("span", { class: "tl-n tl-sh" }, Number.isFinite(other) ? usd(other) : none()),
         h("span", { class: "tl-sig" }, h("span", { class: `pill ${r.strong ? "good" : "warn"}`, text: `${r.strong ? "Room" : "Thin or slow"} +${room(r)}%` })), h("span", { class: "tl-n tl-hide tl-wk" }, h("span", {}, h("small", { text: "TicketM" }), h("b", { text: fmtInt(r.s7) }))),
         h("span", { class: "tl-n", "data-l": "You" }, hist(r.my_n, n(r.my_roi))), h("span", { class: "tl-n", "data-l": "PLT" }, hist(r.plt_n, n(r.plt_roi))),
         h("span", { class: "tl-marks" }, Object.entries(MARK).map(([k, [t, c, l]]) => h("button", { type: "button", class: `tl-m ${m === k ? `on ${c}` : ""}`, title: l, "aria-label": `${l}: ${r.name}`, "aria-pressed": String(m === k), onclick: () => setMark(r, k) }, t)))),

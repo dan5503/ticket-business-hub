@@ -1230,3 +1230,8 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .tl-item.is-losing { box-shadow: inset 4px 0 #ff4d68; background: rgba(255, 77, 104, .08); } .mt-mine.lose { border-color: rgba(255, 77, 104, .7); background: rgba(255, 77, 104, .1); }
 .tl-n .vv small.vv-alt { display: none; } @media (max-width: 760px) { .tl-n .vv small.vv-alt { display: block; } }
 .vv-old b, .vv-old .vv-age { color: #ffc24d; }
+/* the only Vivid links worth clicking */
+.vv-cta { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px; background: #2bd68f; color: #06281a; font-size: 13.5px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.vv-cta.old { background: #ffc24d; color: #2e2000; } .vv-cta:hover { filter: brightness(1.1); } .vv-cta.did { background: transparent; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--text-2); } .tl-n .vv-cta { padding: 5px 8px; font-size: 12.5px; }
+.vv .vv-cta b, .vv-next .vv-cta b { color: inherit; font-size: inherit; } .vv-next { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 15px; border: 1px solid #2bd68f; border-radius: 10px; background: rgba(43, 214, 143, .09); font-size: 14px; }
+.vv-next > b { font-size: 16px; } .vv-next.done { border-color: rgba(125, 140, 170, .35); background: none; } .vv-go-list { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; } .vv-go-list .vv-cta > span { opacity: .75; }

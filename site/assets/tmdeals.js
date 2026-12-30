@@ -3,7 +3,7 @@
 import { sb, h, toast, niceError, fmtInt, fmtMoney, fmtDate, copyText } from "./common.js";
 import { pushLine } from "./push.js";
 import { loadMine, losing, mineTag, mineBlock } from "./mine.js";
-import { loadMarket, marketSlot, marketLine, marketMove, vividOld, vividPrice, vividBtn, vividNote, watchMarket, searchName } from "./market.js";
+import { loadMarket, marketSlot, marketLine, marketMove, vividNeed, vividOld, vividPrice, vividBtn, vividNote, watchMarket, searchName } from "./market.js";
 
 const OFFER = { "2for1": { t: "2 for 1", code: "TMN241", tip: "Buy two, pay for one, with this code (fees not included)" }, "4pack": { t: "4-Pack", tip: "Pick the Me+3 or 4-Pack ticket type at checkout. The saving varies by show." }, TMNTX: { t: "Up to 50% off", code: "TMNTX", tip: "Use this passcode. The saving varies by show." } };
 const MARK = { play: ["✓", "good", "Play"], watch: ["◉", "warn", "Keep an eye on"], pass: ["✕", "bad", "Pass"] };
@@ -58,6 +58,10 @@ export async function renderTmDeals(box, mark) {
   groups.forEach(price);
   const signal = (g) => (g.m?.room != null ? (g.m.room >= 0.3 ? (g.m.slow ? ["Slow seller", "warn"] : g.m.real ? ["Room", "good"] : ["Check cost", "warn"]) : g.m.room >= 0 ? ["Thin", "warn"] : ["Resale cheaper", "bad"]) : VERDICT[g.j.v]);
 
+  // a Vivid click is worth it when the show looks good, or you're buying or watching it
+  const vvOf = (g) => g.m?.vv || g.rows.map((q) => hits[q.id]?.vv).find(Boolean);
+  const needVivid = (g) => { const m = markOf(g); return vividNeed(g.name, vvOf(g), m !== "pass" && (["play", "watch"].includes(m) || (g.m?.room != null ? g.m.room >= 0.3 && !g.m.slow : g.j.v === "good"))); };
+
   async function setMark(g, mark, note, paid) {
     const old = marks.get(g.k), next = { k: g.k, mark: mark || old?.mark || "seen", note: note ?? old?.note ?? null, paid: paid === undefined ? old?.paid ?? null : paid, at: new Date().toISOString() };
     const off = old && mark && old.mark === mark, keep = off && (old.note || old.paid); if (keep) next.mark = "seen"; // un-marking keeps your note and price
@@ -86,7 +90,7 @@ export async function renderTmDeals(box, mark) {
         h("span", { class: "tl-date" }, fmtDate(day(r)).replace(/, \d{4}$/, ""), g.rows.length > 1 ? h("small", { text: `${g.rows.length} dates` }) : ""),
         h("span", { class: "tl-offer", text: g.offers.map((o) => OFFER[o]?.t).join(", ") || "–" }),
         h("span", { class: "tl-n", "data-l": "Cost" }, (g.m?.c || g.c) ? h("b", { class: (g.m?.c || g.c).src === "est" ? "tl-est" : "", title: costTip(g.m?.c || g.c), text: costText(g.m?.c || g.c) }) : h("span", { class: "tl-no", text: "–" })),
-        h("span", { class: "tl-n", "data-l": "Vivid" }, vividPrice(g.m?.vv || g.rows.map((q) => hits[q.id]?.vv).find(Boolean), g.name, g.m?.other)),
+        h("span", { class: "tl-n", "data-l": "Vivid" }, vividPrice(vvOf(g), g.name, g.m?.other, needVivid(g))),
         h("span", { class: "tl-n tl-sh" }, g.m?.other ? fmtMoney(Math.round(g.m.other)) : h("span", { class: "tl-no", text: "–" })),
         h("span", { class: "tl-sig" }, h("span", { class: `pill ${tone}`, text: g.m?.room != null ? `${sig} ${pc(g.m.room * 100)}` : sig })),
         h("span", { class: "tl-n tl-hide tl-wk" }, g.m?.wk.length ? g.m.wk.map(([src, v]) => h("span", {}, h("small", { text: src }), h("b", { text: fmtInt(v) }))) : h("span", { class: "tl-no", text: "–" })),
@@ -126,7 +130,7 @@ export async function renderTmDeals(box, mark) {
   }
 
   let alerts = null;
-  const vnote = h("div", { class: "vv-note" }), tellVivid = () => vividNote(groups.filter((g) => g.rows.some((q) => n(hits[q.id]?.vv?.b))).length, groups.length, false).then((t) => vnote.replaceChildren(...t));
+  const vnote = h("div", { class: "vv-note" }), rank = (g) => (["play", "watch"].includes(markOf(g)) ? 1e6 : 0) + COLS.find((c) => c[0] === "best")[2](g), tellVivid = () => vnote.replaceChildren(vividNote([...groups].sort((a, b) => rank(b) - rank(a)).map((g) => ({ name: g.name, v: vvOf(g), need: needVivid(g) }))));
   const top = h("div", { class: "tmd-status" }), bar = h("div", {}), out = h("div", { class: "tl" });
   const sel = (label, k, opts) => { const e = h("select", { class: "auto-w", "aria-label": label }, opts.map(([v, t]) => h("option", { value: v, text: t, selected: UI[k] === v }))); e.onchange = () => { UI[k] = e.value; UI.show = 60; paint(); }; return e; };
   const search = h("input", { type: "search", value: UI.q, placeholder: "Search artist, team, venue, city…", "aria-label": "Search deals", oninput: () => { UI.q = search.value; UI.show = 60; paint(); } });
