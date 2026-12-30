@@ -1,11 +1,9 @@
-// Logins & Notes: usernames, passwords and private notes. Everything is encrypted in the database;
-// passwords and note text are only fetched when you tap, and forgotten after a minute.
+// Logins: usernames and passwords. Everything is encrypted in the database; passwords are only
+// fetched when you tap, and forgotten after a minute. Notes have their own page (notes.js).
 import { sb, h, toast, modal, copyText, niceError } from "./common.js";
 import { parseCsv } from "./csv.js";
 import { parseLogins } from "./vault-parse.js";
 import { loadPrefs, savePrefs } from "./layout.js";
-
-let tab = "login"; // which list is showing: login or note
 
 const cache = new Map();
 async function reveal(id) {
@@ -24,8 +22,8 @@ export async function renderVault(root) {
   const all = data || [], reload = () => renderVault(root);
   const prefs = await loadPrefs(), pins = new Set(prefs.vt_pins ||= []);
   let q = "";
-  const listEl = h("div", {}), tabsEl = h("div", { class: "vt-tabs" });
-  const search = h("input", { type: "search", class: "vt-search", placeholder: "Search…", "aria-label": "Search logins and notes", oninput: () => { q = search.value.toLowerCase(); paint(); } });
+  const listEl = h("div", {});
+  const search = h("input", { type: "search", class: "vt-search", placeholder: "Search…", "aria-label": "Search logins", oninput: () => { q = search.value.toLowerCase(); paint(); } });
   const err = (e) => toast(niceError(e), "error");
   const byPin = (a, b) => pins.has(b.id) - pins.has(a.id) || a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true });
   const star = (x) => h("button", { type: "button", class: `vt-star ${pins.has(x.id) ? "on" : ""}`, title: pins.has(x.id) ? "Unpin" : "Keep at the top", "aria-label": `${pins.has(x.id) ? "Unpin" : "Pin"} ${x.title}`, "aria-pressed": String(pins.has(x.id)),
@@ -47,23 +45,10 @@ export async function renderVault(root) {
       x.has_password ? h("div", { class: "vt-p" }, h("button", { type: "button", class: "vt-copy", title: "Copy password", "aria-label": `Copy the password for ${x.title}`, onclick: async () => { try { copyText((await reveal(x.id)).password, "Password copied"); } catch (e) { err(e); } } }, pw), eye) : h("span", { class: "vt-p muted", text: "no password" }),
       pencil(x));
   }
-  function noteRow(x) {
-    const body = h("pre", { class: "vt-note hidden" });
-    const open = h("button", { type: "button", class: "vt-ntitle", "aria-expanded": "false", onclick: async () => {
-      if (!body.classList.contains("hidden")) { body.classList.add("hidden"); body.textContent = ""; open.setAttribute("aria-expanded", "false"); return; }
-      try { body.textContent = (await reveal(x.id)).note || "Empty note"; body.classList.remove("hidden"); open.setAttribute("aria-expanded", "true"); } catch (e) { err(e); }
-    } }, h("span", { text: x.title }), h("small", { class: "muted", text: new Date(x.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }) }));
-    return h("div", { class: "vt-nwrap" }, h("div", { class: "vt-line vt-nline" }, star(x), open, pencil(x)), body);
-  }
   function paint() {
-    const hits = (k) => all.filter((x) => x.kind === k && (!q || [x.title, x.username, x.url].some((v) => (v || "").toLowerCase().includes(q)))).sort(byPin);
-    const list = hits(tab);
-    tabsEl.replaceChildren(...[["login", "Logins"], ["note", "Notes"]].map(([k, t]) => h("button", { type: "button", class: k === tab ? "on" : "", "aria-pressed": String(k === tab), onclick: () => { tab = k; paint(); } }, `${t} ${hits(k).length}`)));
-    addBtn.textContent = tab === "note" ? "+ Note" : "+ Login";
-    pasteBtn.classList.toggle("hidden", tab === "note");
-    listEl.replaceChildren(list.length ? h("section", { class: "card vt-list" }, list.map(tab === "note" ? noteRow : loginRow))
+    const list = all.filter((x) => x.kind === "login" && (!q || [x.title, x.username, x.url].some((v) => (v || "").toLowerCase().includes(q)))).sort(byPin);
+    listEl.replaceChildren(list.length ? h("section", { class: "card vt-list" }, list.map(loginRow))
       : q ? h("p", { class: "muted", text: "Nothing matches that search." })
-      : tab === "note" ? h("section", { class: "card empty" }, h("h2", { text: "No notes yet" }), h("button", { type: "button", class: "primary", onclick: () => edit(null, "note") }, "Write a note"))
       : h("section", { class: "card empty" }, h("h2", { text: "Bring in your logins" }), h("p", { text: "Copy the User/Pass tab in your Google sheet (Ctrl+A, Ctrl+C) and paste it here. You check the list before anything is saved." }), h("button", { type: "button", class: "primary", onclick: paste }, "Paste from my sheet")));
   }
 
@@ -117,8 +102,8 @@ export async function renderVault(root) {
       } }, "Save")]);
   }
 
-  const addBtn = h("button", { type: "button", class: "primary", onclick: () => edit(null, tab) }), pasteBtn = h("button", { type: "button", class: "ghost", onclick: paste }, "Paste from my sheet");
-  root.replaceChildren(h("div", { class: "vt-page" }, h("div", { class: "page-head" }, h("div", {}, h("h1", { text: "Logins & Notes" }), h("p", { class: "sub", text: "Tap a username or password to copy it." }))),
-    h("div", { class: "vt-bar" }, tabsEl, search, pasteBtn, addBtn), listEl));
+  const addBtn = h("button", { type: "button", class: "primary", onclick: () => edit(null) }, "+ Login"), pasteBtn = h("button", { type: "button", class: "ghost", onclick: paste }, "Paste from my sheet");
+  root.replaceChildren(h("div", { class: "vt-page" }, h("div", { class: "page-head" }, h("div", {}, h("h1", { text: "Logins" }), h("p", { class: "sub", text: "Tap a username or password to copy it." }))),
+    h("div", { class: "vt-bar" }, search, pasteBtn, addBtn), listEl));
   paint();
 }

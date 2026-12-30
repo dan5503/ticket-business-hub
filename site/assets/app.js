@@ -8,6 +8,7 @@ import { renderSpotify } from "./spotify.js";
 import { renderLearning } from "./learning.js";
 import { renderGoals } from "./goals.js";
 import { renderPlaybook } from "./playbook.js";
+import { renderNotes } from "./notes.js";
 import { startPush, pushLine, pushOn } from "./push.js";
 import { renderDeals, renderPresales, renderSignups } from "./deals.js";
 import { renderDrops } from "./drops.js";
@@ -26,7 +27,7 @@ $("#signout").onclick = async () => { await clearDataCache(); await sb.auth.sign
 const GROUPS = [
   ["today", "Today", "🏠", [["today", "Today", "today"], ["goals", "Goals", "goals"]]],
   ["money", "Money", "💰", [["p/month", "Your sales", "p"], ["p/sales", "Sales list", "p-list"], ["inventory", "Inventory", "inventory"], ["plt/overview", "PLT sales", "plt"]]],
-  ["buying", "Buying", "🎟", [["presales", "Presales", "presales"], ["playbook", "Playbook", "playbook"], ["signups", "Sign-ups", "signups"], ["drops", "Drops", "drops"], ["deals", "Deals", "deals"], ["codes", "Codes & Cards", "codes"], ["logins", "Logins & Notes", "logins"]]],
+  ["buying", "Buying", "🎟", [["presales", "Presales", "presales"], ["playbook", "Playbook", "playbook"], ["signups", "Sign-ups", "signups"], ["drops", "Drops", "drops"], ["deals", "Deals", "deals"], ["codes", "Codes & Cards", "codes"], ["notes", "Notes", "notes"], ["logins", "Logins", "logins"]]],
   ["research", "Research", "📈", [["learning", "Learning Center", "learning"], ["spotify", "Social & Charts", "spotify"]]],
   ["market", "Market", "📊", [["dataiq", "DataIQ", "dataiq"], ["shows", "Shows On Sale", "shows"], ["lookup", "Event Lookup", "lookup"], ["sheet", "Presale Sheet", "sheet"], ["calls", "Presale Calls", "calls"], ["metrics", "Ticket Metrics", "metrics"]]],
 ];
@@ -264,7 +265,7 @@ const plt = makePortfolio({ base: "plt", table: "plt_sales_clean", tabs: PLT_TAB
   emptyText: "Open #plt-sales on discord.com in Chrome, click the ALLPWST Discord Data extension and choose “Sync All History”. Company sales will appear here, separate from yours." });
 
 /* ---------- routing ---------- */
-const views = { goals: renderGoals, playbook: renderPlaybook, search: renderSearch, today: renderToday, codes: renderCodes, logins: renderVault, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, drops: renderDrops, discord: renderDiscord, links: renderLinks, dataiq: renderDataiq, shows: renderShows, lookup: renderLookup, sheet: renderSheet, calls: renderCalls, metrics: renderMetrics, market: renderLookup };
+const views = { notes: renderNotes, goals: renderGoals, playbook: renderPlaybook, search: renderSearch, today: renderToday, codes: renderCodes, logins: renderVault, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, drops: renderDrops, discord: renderDiscord, links: renderLinks, dataiq: renderDataiq, shows: renderShows, lookup: renderLookup, sheet: renderSheet, calls: renderCalls, metrics: renderMetrics, market: renderLookup };
 // The hub stays open for days, so it looks for a newer version every 10 minutes and when you come back to it.
 // It switches over the next time you change pages or return to the tab, never while you're typing.
 let update = null;
@@ -273,7 +274,7 @@ let update = null;
   const loaded = Date.parse(document.lastModified) || Date.now();
   let ready = 0, checked = 0;
   const go = () => { try { if (sessionStorage.getItem("hub-ver") === String(ready)) return false; sessionStorage.setItem("hub-ver", String(ready)); } catch {} location.reload(); return true; };
-  const typing = () => { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
+  const typing = () => { const a = document.activeElement; return a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
   const check = async () => {
     if (ready || Date.now() - checked < 60000) return; checked = Date.now();
     try {
