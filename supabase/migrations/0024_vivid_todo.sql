@@ -1,0 +1,1 @@
+-- public.vivid_todo(p_movers): artists whose Vivid page would fill in the most missing prices. Applied 2026-12-29 as vivid_todo.

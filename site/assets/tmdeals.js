@@ -126,7 +126,7 @@ export async function renderTmDeals(box, mark) {
   }
 
   let alerts = null;
-  const vnote = h("p", { class: "muted small" }), tellVivid = () => vividNote(groups.filter((g) => g.rows.some((q) => n(hits[q.id]?.vv?.b))).length, groups.length).then((t) => (vnote.textContent = t));
+  const vnote = h("div", { class: "vv-note" }), tellVivid = () => vividNote(groups.filter((g) => g.rows.some((q) => n(hits[q.id]?.vv?.b))).length, groups.length, false).then((t) => vnote.replaceChildren(...t));
   const top = h("div", { class: "tmd-status" }), bar = h("div", {}), out = h("div", { class: "tl" });
   const sel = (label, k, opts) => { const e = h("select", { class: "auto-w", "aria-label": label }, opts.map(([v, t]) => h("option", { value: v, text: t, selected: UI[k] === v }))); e.onchange = () => { UI[k] = e.value; UI.show = 60; paint(); }; return e; };
   const search = h("input", { type: "search", value: UI.q, placeholder: "Search artist, team, venue, city…", "aria-label": "Search deals", oninput: () => { UI.q = search.value; UI.show = 60; paint(); } });
