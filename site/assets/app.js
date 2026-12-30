@@ -7,7 +7,7 @@ import { renderLinks } from "./links.js";
 import { renderSpotify } from "./spotify.js";
 import { renderLearning } from "./learning.js";
 import { renderGoals } from "./goals.js";
-import { startPush, pushLine } from "./push.js";
+import { startPush, pushLine, pushOn } from "./push.js";
 import { renderDeals, renderPresales, renderSignups } from "./deals.js";
 import { renderDrops } from "./drops.js";
 import { renderCodes, loadQuickCodes, netClass, mountCardButton } from "./codes.js";
@@ -227,7 +227,7 @@ function announce(r) {
   toast(`${up ? "▲" : "▼"} New sale: ${r.artist || "Unknown"}  ${up ? "+" : "-"}${fmtMoney(Math.abs(profit), true)}${r.roi != null ? ` (${fmtPct(Number(r.roi))})` : ""}`, "sale");
   if (prefs.sound) chime();
   if (prefs.desktop && "Notification" in window && Notification.permission === "granted") {
-    try { new Notification(`New sale: ${r.artist || "Unknown"}`, { body: `${up ? "+" : "-"}${fmtMoney(Math.abs(profit), true)} profit${r.quantity ? `, ${r.quantity} tickets` : ""}${r.venue ? ` at ${r.venue}` : ""}`, icon: "assets/icon-192.png", tag: `sale-${r.id}` }); } catch {}
+    pushOn().then((on) => { if (!on) new Notification(`New sale: ${r.artist || "Unknown"}`, { body: `${up ? "+" : "-"}${fmtMoney(Math.abs(profit), true)} profit${r.quantity ? `, ${r.quantity} tickets` : ""}${r.venue ? ` at ${r.venue}` : ""}`, icon: "assets/icon-192.png", tag: `sale-${r.id}` }); }).catch(() => {});
   }
   tapeRows.unshift(r); tapeRows = tapeRows.slice(0, 25); paintTape();
 }

@@ -60,6 +60,12 @@ export const vividUrl = (v, name) => (v?.p ? `https://www.vividseats.com${v.p}` 
 export function vividPrice(v, name) {
   return h("a", { class: `vv ${v?.b ? "" : "vv-go"}`, href: vividUrl(v, name), target: "_blank", rel: "noopener noreferrer", title: v?.b ? "Lowest ticket on Vivid before fees. Opens this show on Vivid." : "Look on Vivid" }, v?.b ? [h("b", { text: fmtMoney(Math.round(v.b)) }), v.a ? h("small", { text: `all-in ${fmtMoney(Math.round(v.a))}` }) : null] : "Vivid ↗");
 }
+// Is the market moving? What every seller together sold today and which way the price went. Never your own sales.
+export function marketMove(s) {
+  const q = s?.iq, day = num(q?.day), chg = day >= 5 ? Math.round((num(q?.chg) || 0) * 100) : 0;
+  if (day == null || !s.at || Date.now() - Date.parse(s.at) > 24 * 3600000) return null;
+  return h("i", { class: "mkt", title: `Every seller together, not you. DataIQ, checked ${ago(s.at)}.` }, `Market: ${fmtInt(day)} sold today`, chg ? h("span", { class: chg > 0 ? "up" : "down", text: `, price ${chg > 0 ? "up" : "down"} ${Math.abs(chg)}%` }) : "");
+}
 export function marketLine(s, when) {
   const p = pace(s), q = s.iq, t = s.tm;
   return h("div", { class: "mk-line" }, s.vv?.b ? h("span", {}, h("b", { text: "Vivid get-in " }), vividPrice(s.vv)) : null, p ? h("span", { class: `pill ${p[0]}`, text: p[1] }) : null,

@@ -1225,3 +1225,4 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .tl-tags i.up { color: #2bd68f; } .tl-tags i.down { color: #ff7d92; } .tl-wk > span { display: flex; justify-content: flex-end; gap: 6px; align-items: baseline; } .iss { max-height: 340px; overflow: auto; }
 @media (max-width: 760px) { .mt-boxes { grid-template-columns: 1fr 1fr; } .mt-box b { font-size: 18px; } }
 @media (max-width: 760px) { .mt-mine { padding: 12px; } .mt-mine th, .mt-mine td { padding-inline: 7px; } .panel-title, .panel-title * { white-space: normal; min-width: 0; } .panel-title { flex: 1 1 0; } }
+.tl-tags { flex-wrap: wrap; gap: 2px 10px; } .tl-tags i.mkt { color: var(--text-2); font-weight: 500; }
