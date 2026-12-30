@@ -25,8 +25,9 @@ const ago = (iso) => {
 
 export async function renderInventory(root, args = []) {
   const findQ = args[0] === "find" ? decodeURIComponent(args[1] || "") : "";
-  const [items, srcRes, team] = await Promise.all([
+  const [items, issues, srcRes, team] = await Promise.all([
     fetchAll("inventory_outlook", COLS, "event_date"),
+    sb.rpc("inventory_issues").then((r) => r.data, () => null),
     sb.from("inventory_sources").select("sheet_url,mapping,last_rows,last_synced_at,last_checked_at,last_status,last_error,via_extension").maybeSingle(),
     fetchAll("plt_artist_7d", "artist,sales,tickets,avg_sold_per,profit,roi,last_sold_at", "artist").catch(() => []),
   ]);
@@ -399,7 +400,17 @@ export async function renderInventory(root, args = []) {
       waiting.length ? h("div", { class: "mt" }, h("p", { class: "muted small", text: "Just arrived, giving the sheet up to 3 hours to sync:" }), tbl(waiting)) : "");
   }
 
-  const board = await makeBoard("inventory", ["orders", "sheet", "overview", "tied", "table", "csv"], {
+  // ---------- sheet rows that don't agree with your sales ----------
+  function issuesPanel() {
+    if (!issues) return h("p", { class: "down", text: "The check didn't load. Refresh the page to try again." });
+    const WHY = { card: () => "A full card number is pasted in the event name cell. Replace it with the show name.", more: (x) => `Sheet says ${x.bought}, but ${x.sold} sold. Fix the quantity on the sheet.`, missing: (x) => `${x.sold} sold, but this order isn't on your sheet.`, blank: (x) => `${x.sold} sold, but the sheet row has no quantity.`, nodate: () => "No show date on the sheet. The hub uses the date from your sales.", date: (x) => `Sheet says ${fmtDate(x.sd)}, sales say ${fmtDate(x.d)}.`, nocost: (x) => `${x.bought} bought with no price, so money tied up is too low.` };
+    const row = (x) => h("tr", {}, h("td", { class: "strong", text: x.a || "No name" }), h("td", { text: x.d ? fmtDate(x.d) : "—" }), h("td", { class: "num", text: x.o }), h("td", { text: WHY[x.k](x) }), h("td", { class: "small", text: x.acct || "" }));
+    return h("div", {}, h("div", { class: "oc-summary" }, h("span", { class: `pill ${issues.length ? "warn" : "good"}`, text: issues.length ? `${issues.length} to fix on your sheet` : "Everything matches" }), h("span", { class: "muted small", text: "Checked every time you open this page. A line goes away once the sheet is fixed." })),
+      issues.length ? h("div", { class: "table-wrap mt iss" }, h("table", {}, h("thead", {}, h("tr", {}, ["Show", "Date", "Order #", "What's wrong", "Account"].map((t) => h("th", { text: t })))), h("tbody", {}, issues.map(row)))) : "");
+  }
+
+  const board = await makeBoard("inventory", ["issues", "orders", "sheet", "overview", "tied", "table", "csv"], {
+    issues: { title: "Numbers to check", hint: "Upcoming shows where your Google sheet and your Discord sales don't agree. These are the orders that can throw off tickets on hand and money tied up.", render: issuesPanel },
     orders: { title: "Order check: emails vs your Google orders sheet", hint: "Every ticket order confirmation in your inbox is matched to your Google orders sheet by order #. Anything missing means the back office can't PO it and those tickets won't get listed.", render: ordersPanel },
     sheet: { title: "Google Sheet", collapsed: false, render: sheetPanel },
     overview: { title: "Overview", bare: true, render: overview },
