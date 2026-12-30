@@ -25,7 +25,7 @@ export async function renderMovers(box) {
     if (error) return toast(niceError(error), "error");
     off ? marks.delete(k) : marks.set(k, next); paint();
   }
-  const COLS = [["name", "Show", (r) => r.name.toLowerCase(), 1], ["date", "Date", (r) => r.d, 1], ["offer", "Seats left", (r) => r.left_n, 1, "Primary tickets left on Ticketmaster. Can include VIP packages and platinum."], ["cost", "Primary", (r) => n(r.lo), 1, "Cheapest primary ticket, fees included"],
+  const COLS = [["name", "Show", (r) => r.name.toLowerCase(), 1], ["date", "Date", (r) => r.d, 1], ["offer", "Seats left", (r) => r.left_n, 1, "Primary tickets left on Ticketmaster. Can include VIP packages and platinum."], ["cost", "Primary", (r) => n(r.lo), 1, "Ticketmaster's lowest listed price, fees included. Those seats may already be gone."],
     ["vivid", "Vivid get-in", (r) => n(r.vv?.b), -1, "Lowest ticket on Vivid before fees, with the all-in price under it"], ["resale", "SH / SG", (r) => Math.min(n(r.sh) || Infinity, n(r.sg) || Infinity), -1, "Lowest on StubHub or SeatGeek"],
     ["best", "Room", (r) => order.get(r.tm_id), -1, "Cheapest resale ticket anywhere compared with the cheapest primary ticket. Best first weighs room, how many sell, and how fast."], ["week", "Market/wk", (r) => r.s7, -1, "Resale tickets sold in the last 7 days, counted by TicketMetric"], ["you", "You", (r) => (r.my_n ? n(r.my_roi) : null), -1], ["plt", "PLT", (r) => (r.plt_n ? n(r.plt_roi) : null), -1]];
   const note = h("p", { class: "muted small" }), vnote = h("div", { class: "vv-note" }), tellVivid = () => vnote.replaceChildren(vividNote(rows.map((r) => ({ name: r.name, v: r.vv, need: vividNeed(r.name, r.vv, markOf(r) !== "pass") })))), bar = h("div", {}), out = h("div", { class: "tl" });
@@ -36,7 +36,7 @@ export async function renderMovers(box) {
     return h("div", { class: "tl-detail" }, mineBlock(mine[r.tm_id], r.d),
       h("div", { class: "tl-kv" }, kv("Primary", r.hi > r.lo ? `${fmtMoney(n(r.lo))} to ${fmtMoney(n(r.hi))}` : fmtMoney(n(r.lo))), kv("Primary seats left", fmtInt(r.left_n)), r.sh ? kv("StubHub from", usd(r.sh)) : "", r.sg ? kv("SeatGeek from", usd(r.sg)) : "", r.tmr ? kv("Ticketmaster resale from", usd(r.tmr)) : "",
         kv("Average resale sale", usd(r.avg7)), kv("Sold on resale (TicketMetric)", `${fmtInt(r.s3 || 0)} in 3 days, ${fmtInt(r.s7)} in 7, ${fmtInt(r.s30 || 0)} in 30`), kv("Listed on resale", fmtInt(r.listed || 0))),
-      h("p", { class: "muted small", text: "Before you buy: open Ticketmaster and check which seats are left, since the count can be mostly VIP or platinum. The average sale covers better seats too, so compare the same level on Vivid." }),
+      h("p", { class: "muted small", text: "This is the lowest price Ticketmaster lists, and those seats can already be gone. Before you buy: open Ticketmaster and check which seats are left. The count can be mostly VIP or platinum. The average sale covers better seats too, so compare the same level on Vivid." }),
       h("div", { class: "tl-foot" }, r.url ? h("a", { class: "btn small", href: r.url, target: "_blank", rel: "noopener noreferrer", text: "Ticketmaster ↗" }) : "", vividBtn(r.vv, r.name),
         h("small", { class: "muted", text: `Checked ${ago(r.at)}${r.vv?.at ? `, Vivid ${ago(r.vv.at)}` : ""}` })));
   }

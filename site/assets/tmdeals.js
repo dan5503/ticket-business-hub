@@ -25,7 +25,7 @@ export function stockOf(r, hit) {
   if (hit?.tm?.left === 0) return { s: "gone", t: "No Ticketmaster tickets were left" };
   if (!p || !lo) return { s: "", t: "TicketMetric hasn't checked this one yet, so look on Ticketmaster" };
   if (two ? p >= lo * 1.15 && p - lo * 0.5 > 14 : p > lo * 1.5 && p - lo > 12) return { s: "gone", t: two ? `Only the regular price is showing (${fmtMoney(p, true)} with fees). The half-price tickets are gone or need the code.` : `The ${fmtMoney(lo)} tickets are gone. Cheapest left is ${fmtMoney(p, true)} with fees.` };
-  if (two ? p <= lo * 0.95 : p <= lo * 1.5) return { s: "yes", t: `The advertised price was still there: ${fmtMoney(p, true)} with fees` };
+  if (two ? p <= lo * 0.95 : p <= lo * 1.5) return { s: "yes", t: `Ticketmaster lists ${fmtMoney(p, true)} with fees as its lowest price, but those seats can already be gone. Check the seat map before counting on it` };
   return { s: "", t: `Can't tell. Cheapest left is ${fmtMoney(p, true)} with fees.` };
 }
 const cheapest = (cs) => { const a = cs.filter(Boolean), real = a.filter((c) => c.src !== "est"); return (real.length ? real : a).sort((x, y) => x.v - y.v)[0] || null; };
@@ -69,7 +69,7 @@ export async function renderTmDeals(box, mark) {
   const signal = (g) => (g.m?.room != null ? (g.m.room >= 0.3 ? (g.m.slow ? ["Slow seller", "warn"] : g.m.real ? ["Room", "good"] : ["Check cost", "warn"]) : g.m.room >= 0 ? ["Thin", "warn"] : ["Resale cheaper", "bad"]) : VERDICT[g.j.v]);
 
   const stock = (g) => { const q = g.rows.find((x) => x.id === g.m?.id) || g.rows.find((x) => hits[x.id]) || g.r; return { ...stockOf(q, hits[q.id]), at: hits[q.id]?.at }; };
-  const stockTag = (k, long) => h("small", { class: `tl-stock ${k.s}`, title: `${k.t}${k.at ? `, checked ${ago(k.at)}` : ""}.` }, k.s === "yes" ? "✓ still there" : k.s === "gone" ? "✕ gone" : k.t.startsWith("Can") ? "not sure" : "not checked", long && k.at ? ` ${ago(k.at)}` : "");
+  const stockTag = (k, long) => h("small", { class: `tl-stock ${k.s}`, title: `${k.t}${k.at ? `, checked ${ago(k.at)}` : ""}.` }, k.s === "yes" ? "check seats" : k.s === "gone" ? "✕ gone" : k.t.startsWith("Can") ? "not sure" : "not checked", long && k.at ? ` ${ago(k.at)}` : "");
   // a Vivid click is worth it when the show looks good, or you're buying or watching it
   const vvOf = (g) => g.m?.vv || g.rows.map((q) => hits[q.id]?.vv).find(Boolean);
   const needVivid = (g) => { const m = markOf(g); return vividNeed(g.name, vvOf(g), m !== "pass" && (["play", "watch"].includes(m) || (g.m?.room != null ? g.m.room >= 0.3 && !g.m.slow : g.j.v === "good"))); };
@@ -82,7 +82,7 @@ export async function renderTmDeals(box, mark) {
     off && !keep ? marks.delete(g.k) : marks.set(g.k, next);
     if (paid === undefined) UI.stay.delete(g.k); price(g); paint();
   }
-  const costText = (c) => (c ? `${c.src === "est" ? "~" : ""}${fmtMoney(Math.round(c.v))}` : "–"), costTip = (c) => (!c ? "" : c.src === "you" ? "The checkout price you typed in" : c.src === "tm" ? "Cheapest primary ticket left, fees included" : "Estimate with fees. The cheapest tier may be gone, so check Ticketmaster.");
+  const costText = (c) => (c ? `${c.src === "est" ? "~" : ""}${fmtMoney(Math.round(c.v))}` : "–"), costTip = (c) => (!c ? "" : c.src === "you" ? "The checkout price you typed in" : c.src === "tm" ? "Ticketmaster's lowest listed price, fees included. Those seats may already be gone." : "Estimate with fees. The cheapest tier may be gone, so check Ticketmaster.");
   const book = (label, c, sales, roi, cost, sold) => h("div", { class: `tmd-book ${c}` }, h("b", { text: label }), sales ? h("span", {}, `${fmtInt(sales)} sale${sales === 1 ? "" : "s"} · `, h("b", { class: roi < 0 ? "down" : "up", text: `${roi > 0 ? "+" : ""}${Math.round(roi)}% ROI` }), ` · bought ${fmtMoney(n(cost))} → sold ${fmtMoney(n(sold))}`) : h("span", { class: "muted", text: "no sales on record" }));
 
   const pc = (v) => `${v > 0 ? "+" : ""}${Math.round(v)}%`;
@@ -126,7 +126,7 @@ export async function renderTmDeals(box, mark) {
     return h("div", { class: "tl-detail" },
       h("div", { class: "tl-links" }, shown.url ? h("a", { class: "btn small primary", href: shown.url, target: "_blank", rel: "noopener noreferrer", text: "Ticketmaster ↗" }) : "", vividBtn(hits[shown.id]?.vv, g.name), m?.mark === "watch" ? dpBtns({ name: g.name, date: day(shown), eventId: shown.id }, hits[shown.id]) : "", h("span", { class: `tl-stock big ${stockOf(shown, hits[shown.id]).s}`, text: `${stockOf(shown, hits[shown.id]).t.replace(/\.$/, "")}${hits[shown.id]?.tm ? `. Checked ${ago(hits[shown.id].at)}` : ""}.` })),
       g.rows.map((q) => mineBlock(mine[q.id], day(q))),
-      c ? h("p", { class: "tl-math" }, "Your cost with fees ", h("b", { text: `${c.src === "est" ? "about " : ""}${fmtMoney(c.v, true)}` }), c.src === "you" ? " (from your checkout)" : c.src === "est" ? " (estimate, check Ticketmaster)" : ` (cheapest left, checked ${ago(hits[shown.id].at)})`,
+      c ? h("p", { class: "tl-math" }, "Your cost with fees ", h("b", { text: `${c.src === "est" ? "about " : ""}${fmtMoney(c.v, true)}` }), c.src === "you" ? " (from your checkout)" : c.src === "est" ? " (estimate, check Ticketmaster)" : ` (lowest listed price, checked ${ago(hits[shown.id].at)})`,
         vb ? [" · Vivid get-in ", h("b", { text: fmtMoney(vb, true) }), " · ", h("b", { class: vb > c.v ? "up" : "down", text: `${vb >= c.v ? "+" : "-"}${fmtMoney(Math.abs(vb - c.v), true)} a ticket` }), h("span", { class: "muted", text: " before your selling fee" })] : "") : "",
       h("div", { class: "tl-kv" }, kv("Listed price", Number.isFinite(g.lo) ? (g.hi > g.lo ? `${fmtMoney(g.lo)} to ${fmtMoney(g.hi)}` : fmtMoney(g.lo)) : "not shown"),
         kv("Offer", g.offers.map((o) => OFFER[o] && h("button", { type: "button", class: "code", title: OFFER[o].tip, disabled: !OFFER[o].code, onclick: () => copyText(OFFER[o].code, `Copied ${OFFER[o].code}`) }, OFFER[o].t + (OFFER[o].code ? ` · ${OFFER[o].code}` : "")))),
@@ -168,7 +168,7 @@ export async function renderTmDeals(box, mark) {
   const fbox = h("div", { class: `tmd-filters ${UI.filters ? "" : "hidden"}` },
     sel("Verdict from past sales", "verdict", [["all", "Any history"], ["good", "Worth a look"], ["maybe", "Mixed"], ["few", "Only 1 or 2 sales"], ["weak", "Weak history"], ["none", "No history"], ["held", "You hold or sold this show"]]),
     sel("Type", "major", [["All", "All types"], ...uniq((g) => g.r.major).map((v) => [v, v])]), sel("Offer", "offer", [["all", "All offers"], ["2for1", "2 for 1"], ["4pack", "4-Pack"], ["TMNTX", "Up to 50% off"]]),
-    sel("Advertised price", "stock", [["all", "Any stock"], ["yes", "Cheapest still there"], ["gone", "Cheapest gone"]]), sel("When", "when", [["all", "Any date"], ["today", "Next 24 hours"], ["week", "Next 7 days"], ["month", "Next 30 days"]]), sel("State", "state", [["", "All states"], ...uniq((g) => g.r.state).map((v) => [v, v])]));
+    sel("Advertised price", "stock", [["all", "Any stock"], ["yes", "Lowest price still listed"], ["gone", "Cheapest gone"]]), sel("When", "when", [["all", "Any date"], ["today", "Next 24 hours"], ["week", "Next 7 days"], ["month", "Next 30 days"]]), sel("State", "state", [["", "All states"], ...uniq((g) => g.r.state).map((v) => [v, v])]));
   box.replaceChildren(top, vnote, h("div", { class: "tl-bar" }, bar, search, sorts, fbtn), fbox, out);
   paint(); tellVivid();
   return watchMarket(async () => { [market, hits, mine] = await Promise.all([loadMarket().catch(() => market), numbers(hits), loadMine(mine)]); groups.forEach(price); paint(); tellVivid(); });
