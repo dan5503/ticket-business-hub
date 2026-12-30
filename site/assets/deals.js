@@ -7,6 +7,7 @@ import { sb, h, fetchAll, fmtInt, fmtDate, fmtMoney, toast, niceError, todayISO 
 import { arrange } from "./layout.js";
 import { renderTmDeals } from "./tmdeals.js";
 import { renderMovers } from "./movers.js";
+import { renderSeats } from "./seats.js";
 import { vividBtn } from "./market.js";
 
 const MAILBOX = "danielbehman@primelioninc.com";
@@ -25,18 +26,18 @@ function until(iso) {
 }
 
 export const renderPresales = (root) => renderInbox(root, "presales");
-// Deals has three sources: shows selling on resale with primary seats left, Ticketmaster's own live deals page, and offers from your inbox
-let source = "live"; try { source = localStorage.getItem("hub-deals-src") || "live"; } catch {}
+// Deals has four sources: exact seats from the daily seat-map check, shows selling on resale with primary seats left, Ticketmaster's own live deals page, and offers from your inbox
+let source = "seats"; try { source = localStorage.getItem("hub-deals-src2") || "seats"; } catch {}
 export async function renderDeals(root, args = []) {
-  if (args[0] === "movers") source = "movers"; // opened from Today
+  if (["movers", "seats"].includes(args[0])) source = args[0]; // opened from Today
   const watching = args[0] === "watching"; if (watching) source = "live"; // opened from an alert
   const box = h("div", {}), tabs = h("div", { class: "vt-tabs tmd-src" });
   let stop = null, turn = 0;
   async function show() {
     const my = ++turn; if (typeof stop === "function") stop(); stop = null;
-    tabs.replaceChildren(...[["live", "Live on Ticketmaster"], ["movers", "Moving with seats sitting"], ["email", "From your email"]].map(([k, t]) => h("button", { type: "button", class: source === k ? "on" : "", "aria-pressed": String(source === k), onclick: () => { source = k; try { localStorage.setItem("hub-deals-src", k); } catch {} show(); } }, t)));
+    tabs.replaceChildren(...[["seats", "Verified seats"], ["live", "Live on Ticketmaster"], ["movers", "Moving with seats sitting"], ["email", "From your email"]].map(([k, t]) => h("button", { type: "button", class: source === k ? "on" : "", "aria-pressed": String(source === k), onclick: () => { source = k; try { localStorage.setItem("hub-deals-src2", k); } catch {} show(); } }, t)));
     const el = h("div", {}); box.replaceChildren(el);
-    try { const s = source === "live" ? await renderTmDeals(el, watching ? "watch" : null) : source === "movers" ? await renderMovers(el) : await renderInbox(el, "deals"); if (my === turn) stop = s; else if (typeof s === "function") s(); }
+    try { const s = source === "live" ? await renderTmDeals(el, watching ? "watch" : null) : source === "seats" ? await renderSeats(el) : source === "movers" ? await renderMovers(el) : await renderInbox(el, "deals"); if (my === turn) stop = s; else if (typeof s === "function") s(); }
     catch (e) { if (my === turn) el.replaceChildren(h("p", { class: "down", text: niceError(e) })); }
   }
   root.replaceChildren(tabs, box);
