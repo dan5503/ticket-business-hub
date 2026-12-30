@@ -3,12 +3,13 @@ import { sb, h, fmtMoney, fmtInt, fmtDate } from "./common.js";
 
 const n = (v) => Number(v) || 0, tix = (q) => `${fmtInt(q)} ticket${q === 1 ? "" : "s"}`, signed = (v) => `${v >= 0 ? "+" : "-"}${fmtMoney(Math.abs(v), true)}`, pct = (p, c) => (c > 0 ? ` (${p >= 0 ? "+" : ""}${Math.round((p / c) * 100)}%)` : "");
 export const loadMine = (old = {}) => sb.rpc("my_tickets").then((r) => r.data || old, () => old);
-export const losing = (list) => list.reduce((a, x) => a + n(x?.p), 0) < 0;
+export const losing = (list) => list.some((x) => n(x?.p) < 0); // any one date losing is enough
 // short version for the list
 export function mineTag(list) {
   const t = list.filter(Boolean); if (!t.length) return null;
-  const s = (k) => t.reduce((a, x) => a + n(x[k]), 0), sold = s("sq"), left = s("left");
-  return [h("i", { text: left ? `You hold ${fmtInt(left)}` : "All sold" }), sold ? h("i", { class: `mt-r ${s("p") < 0 ? "bad" : "good"}`, text: `${s("p") < 0 ? "▼ LOSING" : "▲ MAKING"} ${fmtMoney(Math.abs(s("p")), true)} on ${fmtInt(sold)} sold` }) : null];
+  const s = (k) => t.reduce((a, x) => a + n(x[k]), 0), sold = s("sq"), left = s("left"), bad = t.filter((x) => n(x.p) < 0).length;
+  return [h("i", { text: left ? `You hold ${fmtInt(left)}` : "All sold" }), sold ? h("i", { class: `mt-r ${s("p") < 0 ? "bad" : "good"}`, text: `${s("p") < 0 ? "▼ LOSING" : "▲ MAKING"} ${fmtMoney(Math.abs(s("p")), true)} on ${fmtInt(sold)} sold` }) : null,
+    t.length > 1 && bad ? h("i", { class: "mt-r bad", text: `▼ ${bad} date${bad === 1 ? "" : "s"} losing` }) : null];
 }
 export function mineBlock(t, date) {
   if (!t) return null;
