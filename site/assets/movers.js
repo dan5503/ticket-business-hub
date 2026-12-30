@@ -1,7 +1,7 @@
 // "Selling, seats left": shows moving on resale while primary still has tickets.
 // Built from every DataIQ/TicketMetric answer already saved, so opening it never spends a search.
 import { sb, h, fmtMoney, fmtInt, fmtDate, toast, niceError } from "./common.js";
-import { vividPrice, vividBtn, watchMarket } from "./market.js";
+import { vividPrice, vividBtn, vividNote, watchMarket } from "./market.js";
 
 const MARK = { play: ["✓", "good", "Play"], watch: ["◉", "warn", "Keep an eye on"], pass: ["✕", "bad", "Pass"] };
 const UI = { mark: "open", sort: ["best", -1], open: null, q: "" };
@@ -27,7 +27,7 @@ export async function renderMovers(box) {
   const COLS = [["name", "Show", (r) => r.name.toLowerCase(), 1], ["date", "Date", (r) => r.d, 1], ["offer", "Seats left", (r) => r.left_n, 1, "Primary tickets left on Ticketmaster. Can include VIP packages and platinum."], ["cost", "Primary", (r) => n(r.lo), 1, "Cheapest primary ticket, fees included"],
     ["vivid", "Vivid get-in", (r) => n(r.vv?.b), -1, "Lowest ticket on Vivid before fees, with the all-in price under it"], ["resale", "SH / SG", (r) => Math.min(n(r.sh) || Infinity, n(r.sg) || Infinity), -1, "Lowest on StubHub or SeatGeek"],
     ["best", "Room", (r) => order.get(r.tm_id), -1, "Cheapest resale ticket anywhere compared with the cheapest primary ticket. Best first weighs room, how many sell, and how fast."], ["week", "Sold/wk", (r) => r.s7, -1, "Resale tickets sold in the last 7 days"], ["you", "You", (r) => (r.my_n ? n(r.my_roi) : null), -1], ["plt", "PLT", (r) => (r.plt_n ? n(r.plt_roi) : null), -1]];
-  const note = h("p", { class: "muted small" }), bar = h("div", {}), out = h("div", { class: "tl" });
+  const note = h("p", { class: "muted small" }), vnote = h("p", { class: "muted small" }), tellVivid = () => vividNote(rows.filter((r) => r.vv?.b).length, rows.length).then((t) => (vnote.textContent = t)), bar = h("div", {}), out = h("div", { class: "tl" });
   const search = h("input", { type: "search", placeholder: "Search show, venue, city…", value: UI.q, oninput: (e) => { UI.q = e.target.value; paint(); } });
   const sorts = h("select", { class: "auto-w tl-sort", "aria-label": "Sort", onchange: (e) => { const c = COLS.find((x) => x[0] === e.target.value); UI.sort = [c[0], c[3]]; paint(); } }, COLS.map(([k, t]) => h("option", { value: k, text: k === "best" ? "Best first" : t, selected: UI.sort[0] === k })));
   function detail(r) {
@@ -59,6 +59,6 @@ export async function renderMovers(box) {
     const head = h("div", { class: "tl-row tl-head" }, COLS.map(([c, t, , dir, tip]) => h("button", { type: "button", class: `tl-h-${c} ${k === c ? "on" : ""}`, title: tip || `Sort by ${t.toLowerCase()}`, onclick: () => { UI.sort = k === c ? [c, -d] : [c, dir]; paint(); } }, t, k === c ? (d > 0 ? " ▲" : " ▼") : "")), h("span", { text: "Mark" }));
     out.replaceChildren(...(list.length ? [head, ...list.map(row)] : [h("p", { class: "muted tl-empty", text: rows.length ? "Nothing here." : "Nothing fits right now. This fills in as searches run." })]));
   }
-  box.replaceChildren(note, h("div", { class: "tl-bar" }, bar, search, sorts), out); paint();
-  return watchMarket(async () => { rows = await loadMovers().catch(() => rows); rank(); paint(); });
+  box.replaceChildren(note, vnote, h("div", { class: "tl-bar" }, bar, search, sorts), out); paint(); tellVivid();
+  return watchMarket(async () => { rows = await loadMovers().catch(() => rows); rank(); paint(); tellVivid(); });
 }

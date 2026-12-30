@@ -643,8 +643,8 @@ async function keepDiscord() {
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') keepDiscord(); });
 
 /* ---------- Vivid Seats get-in for your deals ----------
-   The hub picks one venue at a time, about every 5 minutes. Vivid's own venue list gives the lowest price for every show there,
-   before fees (minPrice, what your Base Price extension shows) and all-in (minAipPrice). If Vivid says no, it stops for 24 hours. */
+   The hub picks one artist or venue at a time, about every 5 minutes. Vivid's own list of shows gives the lowest price for every show there,
+   before fees (minPrice, what your Base Price extension shows) and all-in (minAipPrice). If Vivid says no, it stops for 3 hours, and for 24 if it says no again. */
 let vvBusy = false;
 async function vividDeals() {
   if (vvBusy) return; vvBusy = true;
@@ -658,24 +658,31 @@ async function vividDeals() {
             const r = await get('/sitemap/venues.xml'); if (!r.ok) return { bad: r.status };
             return { venues: [...(await r.text()).matchAll(/vividseats\.com\/([^<]*?)-tickets\/venue\/(\d+)/g)].map((m) => [m[2], m[1].replace(/-/g, ' ')]) };
           }
+          if (job.kind === 'names') {
+            const r = await get('/sitemap/' + job.f + '.xml'); if (!r.ok) return { bad: r.status };
+            return { names: [...(await r.text()).matchAll(/vividseats\.com\/([^<]*?)-tickets\/performer\/(\d+)/g)].map((m) => [m[2], m[1].split('/').pop().replace(/-/g, ' ')]) };
+          }
           const rows = [];
-          for (let page = 1, pages = 1; page <= pages && page <= 4; page++) {
+          for (let page = 1, pages = 1; page <= pages && page <= 3; page++) {
             if (page > 1) await nap(8000);
-            const r = await get('/hermes/api/v1/productions?venueId=' + job.vid + '&page=' + page + '&pageSize=50&currency=USD'); if (!r.ok) return { bad: r.status };
+            const r = await get('/hermes/api/v1/productions?' + (job.kind === 'artist' ? 'performerId=' : 'venueId=') + job.vid + '&page=' + page + '&pageSize=50&currency=USD'); if (!r.ok) return { bad: r.status };
             const j = await r.json(); if (!Array.isArray(j.items)) return { bad: 'unexpected answer' };
             pages = j.numberOfPages || 1;
-            j.items.forEach((x) => rows.push({ id: String(x.id), at: String(x.localDate || '').slice(0, 16), name: x.name, venue: x.venue && x.venue.name, city: x.venue && x.venue.city, state: x.venue && x.venue.state, base: x.minPrice, aip: x.minAipPrice, med: x.medianPrice, tickets: x.ticketCount, listings: x.listingCount, path: x.webPath }));
+            j.items.forEach((x) => rows.push({ id: String(x.id), vid: x.venue && x.venue.id, at: String(x.localDate || '').slice(0, 16), name: x.name, venue: x.venue && x.venue.name, city: x.venue && x.venue.city, state: x.venue && x.venue.state, base: x.minPrice, aip: x.minAipPrice, med: x.medianPrice, tickets: x.ticketCount, listings: x.listingCount, path: x.webPath }));
           }
           return { rows };
         } catch (e) { return { bad: String(e.message || e) }; }
       } });
       const r = (res && res.result) || { bad: 'no answer' };
-      await rpc('vv_save_with_key', { p_k: job.k || null, p_vid: job.vid || null, p_rows: r.rows || null, p_venues: r.venues || null, p_error: r.bad ? 'Vivid answered: ' + r.bad : null, p_pause: [401, 403, 429].includes(r.bad) });
+      if (job.kind === 'names' || job.kind === 'artist') await rpc('vv_rows_with_key', { p_rows: r.rows || null, p_names: r.names || null, p_file: job.f || null, p_error: r.bad ? 'Vivid answered: ' + r.bad : null, p_pause: [401, 403, 429].includes(r.bad) });
+      else await rpc('vv_save_with_key', { p_k: job.k || null, p_vid: job.vid || null, p_rows: r.rows || null, p_venues: r.venues || null, p_error: r.bad ? 'Vivid answered: ' + r.bad : null, p_pause: [401, 403, 429].includes(r.bad) });
     }
   } catch (e) {}
   vvBusy = false;
 }
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') vividDeals(); });
+// a Vivid page you opened: keep the prices that are already on it (no extra request)
+handlers.vvSeen = async (m) => { if (Array.isArray(m.rows) && m.rows.length) await rpc('vv_rows_with_key', { p_rows: m.rows.slice(0, 300), p_names: null, p_file: null, p_error: null, p_pause: false }); return {}; };
 handlers.vividNow = async () => { await vividDeals(); return {}; };
 
 /* ---------- Ticketmaster deals page: the public list of 2-for-1, 4-pack and code offers ----------

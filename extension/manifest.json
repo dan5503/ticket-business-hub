@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ALLPWST Discord Data",
-  "version": "3.0",
+  "version": "3.1",
   "description": "Sends your Discord sales, your inventory Google Sheet, Lion Checker drops, DataPLT lists and Pricing Portal reports to your Business Hub.",
   "permissions": [
     "storage",
@@ -80,6 +80,15 @@
         "prbridge.js"
       ],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.vividseats.com/*"
+      ],
+      "js": [
+        "vvseen.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "action": {

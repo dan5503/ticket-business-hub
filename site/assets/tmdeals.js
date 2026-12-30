@@ -2,7 +2,7 @@
 // One line per show and venue; click it for every date, both sales histories (yours and PLT, kept apart), the market check, and your Play / Watch / Pass.
 import { sb, h, toast, niceError, fmtInt, fmtMoney, fmtDate, copyText } from "./common.js";
 import { pushLine } from "./push.js";
-import { loadMarket, marketSlot, marketLine, vividPrice, vividBtn, watchMarket, searchName } from "./market.js";
+import { loadMarket, marketSlot, marketLine, vividPrice, vividBtn, vividNote, watchMarket, searchName } from "./market.js";
 
 const OFFER = { "2for1": { t: "2 for 1", code: "TMN241", tip: "Buy two, pay for one, with this code (fees not included)" }, "4pack": { t: "4-Pack", tip: "Pick the Me+3 or 4-Pack ticket type at checkout. The saving varies by show." }, TMNTX: { t: "Up to 50% off", code: "TMNTX", tip: "Use this passcode. The saving varies by show." } };
 const MARK = { play: ["✓", "good", "Play"], watch: ["◉", "warn", "Keep an eye on"], pass: ["✕", "bad", "Pass"] };
@@ -126,6 +126,7 @@ export async function renderTmDeals(box, mark) {
   }
 
   let alerts = null;
+  const vnote = h("p", { class: "muted small" }), tellVivid = () => vividNote(groups.filter((g) => g.rows.some((q) => n(hits[q.id]?.vv?.b))).length, groups.length).then((t) => (vnote.textContent = t));
   const top = h("div", { class: "tmd-status" }), bar = h("div", {}), out = h("div", { class: "tl" });
   const sel = (label, k, opts) => { const e = h("select", { class: "auto-w", "aria-label": label }, opts.map(([v, t]) => h("option", { value: v, text: t, selected: UI[k] === v }))); e.onchange = () => { UI[k] = e.value; UI.show = 60; paint(); }; return e; };
   const search = h("input", { type: "search", value: UI.q, placeholder: "Search artist, team, venue, city…", "aria-label": "Search deals", oninput: () => { UI.q = search.value; UI.show = 60; paint(); } });
@@ -153,7 +154,7 @@ export async function renderTmDeals(box, mark) {
     sel("Verdict from past sales", "verdict", [["all", "Any history"], ["good", "Worth a look"], ["maybe", "Mixed"], ["few", "Only 1 or 2 sales"], ["weak", "Weak history"], ["none", "No history"], ["held", "You hold or sold this show"]]),
     sel("Type", "major", [["All", "All types"], ...uniq((g) => g.r.major).map((v) => [v, v])]), sel("Offer", "offer", [["all", "All offers"], ["2for1", "2 for 1"], ["4pack", "4-Pack"], ["TMNTX", "Up to 50% off"]]),
     sel("When", "when", [["all", "Any date"], ["today", "Next 24 hours"], ["week", "Next 7 days"], ["month", "Next 30 days"]]), sel("State", "state", [["", "All states"], ...uniq((g) => g.r.state).map((v) => [v, v])]));
-  box.replaceChildren(top, h("div", { class: "tl-bar" }, bar, search, sorts, fbtn), fbox, out);
-  paint();
-  return watchMarket(async () => { [market, hits] = await Promise.all([loadMarket().catch(() => market), numbers(hits)]); groups.forEach(price); paint(); });
+  box.replaceChildren(top, vnote, h("div", { class: "tl-bar" }, bar, search, sorts, fbtn), fbox, out);
+  paint(); tellVivid();
+  return watchMarket(async () => { [market, hits] = await Promise.all([loadMarket().catch(() => market), numbers(hits)]); groups.forEach(price); paint(); tellVivid(); });
 }

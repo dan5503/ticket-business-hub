@@ -47,6 +47,11 @@ export function pace(s) {
   return share < 0.1 ? ["bad", "Slow seller"] : share >= 0.5 ? ["good", "Selling fast"] : ["", "Steady"];
 }
 const bits = (a) => a.filter(Boolean).join(", ");
+// "Vivid prices on 34 of 99 shows", and whether checking is paused
+export async function vividNote(have, all) {
+  const { data: until } = await sb.rpc("vivid_paused").then((r) => r, () => ({}));
+  return `Vivid prices on ${have} of ${all} shows. ${until ? `Vivid asked for a break, so checking starts again ${new Date(until).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}.` : "More fill in about every 5 minutes, 8 AM to midnight."} Opening a show on Vivid saves its prices here too.`;
+}
 export const vividBtn = (v, name) => h("a", { class: "btn small vv-btn", href: vividUrl(v, name), target: "_blank", rel: "noopener noreferrer", title: v?.p ? "Opens this show on Vivid Seats" : "Searches Vivid Seats for it", text: "Vivid Seats ↗" });
 // Vivid's lowest ticket: before fees in green (the same price your Base Price extension shows), all-in small beside it
 export const vividUrl = (v, name) => (v?.p ? `https://www.vividseats.com${v.p}` : `https://www.vividseats.com/search?searchTerm=${encodeURIComponent(searchName(name))}`);
