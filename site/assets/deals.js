@@ -34,7 +34,7 @@ export async function renderDeals(root, args = []) {
   let stop = null, turn = 0;
   async function show() {
     const my = ++turn; if (typeof stop === "function") stop(); stop = null;
-    tabs.replaceChildren(...[["live", "Live on Ticketmaster"], ["movers", "Selling, seats left"], ["email", "From your email"]].map(([k, t]) => h("button", { type: "button", class: source === k ? "on" : "", "aria-pressed": String(source === k), onclick: () => { source = k; try { localStorage.setItem("hub-deals-src", k); } catch {} show(); } }, t)));
+    tabs.replaceChildren(...[["live", "Live on Ticketmaster"], ["movers", "Moving with seats sitting"], ["email", "From your email"]].map(([k, t]) => h("button", { type: "button", class: source === k ? "on" : "", "aria-pressed": String(source === k), onclick: () => { source = k; try { localStorage.setItem("hub-deals-src", k); } catch {} show(); } }, t)));
     const el = h("div", {}); box.replaceChildren(el);
     try { const s = source === "live" ? await renderTmDeals(el, watching ? "watch" : null) : source === "movers" ? await renderMovers(el) : await renderInbox(el, "deals"); if (my === turn) stop = s; else if (typeof s === "function") s(); }
     catch (e) { if (my === turn) el.replaceChildren(h("p", { class: "down", text: niceError(e) })); }

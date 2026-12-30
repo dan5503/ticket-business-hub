@@ -1,4 +1,4 @@
-// "Selling, seats left": shows moving on resale while primary still has tickets.
+// "Moving with seats sitting": shows moving on resale while primary still has tickets.
 // Built from every DataIQ/TicketMetric answer already saved, so opening it never spends a search.
 import { sb, h, fmtMoney, fmtInt, fmtDate, toast, niceError } from "./common.js";
 import { loadMine, losing, mineTag, mineBlock } from "./mine.js";

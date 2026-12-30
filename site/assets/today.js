@@ -71,7 +71,7 @@ export async function renderToday(root) {
 
   // ---------- cards ----------
   // title "Bought today · 12 tix · $1,200" → title "Bought today" + grey details; the plain title is the card's key for moving it
-  const ACCENT = { goals: "gold", "selling, seats left": "green", "drops worth a look": "green", "sell soon": "orange", "to do": "pink", "needs you now": "red", deadlines: "pink", money: "gold", "bought today": "cyan", "latest sales": "green", "shows this week": "orange", "worth a look": "violet" };
+  const ACCENT = { goals: "gold", "moving with seats sitting": "green", "drops worth a look": "green", "sell soon": "orange", "to do": "pink", "needs you now": "red", deadlines: "pink", money: "gold", "bought today": "cyan", "latest sales": "green", "shows this week": "orange", "worth a look": "violet" };
   const card = (title, href, body, cls = "", extra = null) => {
     const [main, ...meta] = title.replace(/^⚠\s*/, "").split(" · ");
     const key = main.toLowerCase().trim();
@@ -275,7 +275,7 @@ export async function renderToday(root) {
 
   // ---------- selling on resale while primary still has seats ----------
   const mv = (await moversLeft).filter((m) => m.strong);
-  if (mv.length) blocks.push(card(`Selling, seats left · ${fmtInt(mv.length)} show${mv.length === 1 ? "" : "s"}`, "#deals/movers", h("ul", { class: "today-list" }, mv.slice(0, 6).map((m) => h("li", {},
+  if (mv.length) blocks.push(card(`Moving with seats sitting · ${fmtInt(mv.length)} show${mv.length === 1 ? "" : "s"}`, "#deals/movers", h("ul", { class: "today-list" }, mv.slice(0, 6).map((m) => h("li", {},
     h("a", { href: "#deals/movers" }, m.first && Date.now() - Date.parse(m.first) < 864e5 ? h("span", { class: "pill warn", text: "New" }) : null, h("b", { text: m.name }), ` · ${m.city} · ${fmtDate(m.d)}`),
     h("span", { class: "sub", text: `${fmtInt(m.left_n)} primary left from ${fmtMoney(Math.round(m.lo))} · resale from ${fmtMoney(Math.round(m.low))} · ${fmtInt(m.s7)} sold this week` }))))));
   const marketRows = await loadMarket();

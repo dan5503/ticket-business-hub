@@ -1,4 +1,4 @@
-// What you bought, sold and still hold for one show, side by side. Used on the deals list and on "Selling, seats left".
+// What you bought, sold and still hold for one show, side by side. Used on the deals list and on "Moving with seats sitting".
 import { sb, h, fmtMoney, fmtInt, fmtDate } from "./common.js";
 
 const n = (v) => Number(v) || 0, tix = (q) => `${fmtInt(q)} ticket${q === 1 ? "" : "s"}`, signed = (v) => `${v >= 0 ? "+" : "-"}${fmtMoney(Math.abs(v), true)}`, pct = (p, c) => (c > 0 ? ` (${p >= 0 ? "+" : ""}${Math.round((p / c) * 100)}%)` : "");
