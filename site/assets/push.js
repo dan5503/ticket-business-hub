@@ -26,7 +26,7 @@ export function pushLine() {
     if (!can()) return el.replaceChildren(h("span", { text: apple ? "To get alerts on this iPhone: open the hub in Safari, tap Share, then Add to Home Screen. Open it from the new icon and turn alerts on there." : "This browser can't get alerts. Open the hub in Chrome." }));
     const on = await pushOn(), b = h("button", { type: "button", class: `small ${on ? "ghost" : "primary"}` }, on ? "Send a test" : "Turn on alerts");
     b.onclick = async () => { b.disabled = true; try { if (on) { await sb.rpc("push_test"); toast("Test sent. It should show up in a few seconds."); } else if (await turnOn()) toast("Alerts are on for this device. A test is on its way."); } catch (e) { console.error(e); toast("Couldn't turn alerts on. Try again.", "error"); } paint(); };
-    el.replaceChildren(h("span", { text: on ? "Alerts are on for this device. You'll only get one when your own tickets sell." : "Get an alert on this device each time your own tickets sell, even with the hub closed." }), b, on ? h("button", { type: "button", class: "small ghost", text: "Turn off", onclick: async () => { await turnOff(); paint(); } }) : "");
+    el.replaceChildren(h("span", { text: on ? "Alerts are on for this device. You'll get one when your own tickets sell for a show you're watching." : "Get an alert on this device each time your own tickets sell for a show you're watching, even with the hub closed." }), b, on ? h("button", { type: "button", class: "small ghost", text: "Turn off", onclick: async () => { await turnOff(); paint(); } }) : "");
   };
   paint(); return el;
 }
