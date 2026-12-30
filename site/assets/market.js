@@ -80,8 +80,33 @@ export function vividPrice(v, name, other, need) {
 export function marketMove(s) {
   const q = s?.iq, day = num(q?.day), chg = day >= 5 ? Math.round((num(q?.chg) || 0) * 100) : 0;
   if (day == null || !s.at || Date.now() - Date.parse(s.at) > 24 * 3600000) return null;
-  return h("i", { class: "mkt", title: `Every seller together, not you. DataIQ, checked ${ago(s.at)}.` }, `Market: ${fmtInt(day)} sold today`, chg ? h("span", { class: chg > 0 ? "up" : "down", text: `, price ${chg > 0 ? "up" : "down"} ${Math.abs(chg)}%` }) : "");
+  return h("i", { class: "mkt", title: `Every seller together, not you. DataIQ, checked ${ago(s.at)}.` }, whoTag(false), ` ${fmtInt(day)} sold today`, chg ? h("span", { class: chg > 0 ? "up" : "down", text: `, price ${chg > 0 ? "up" : "down"} ${Math.abs(chg)}%` }) : "");
 }
+// ---- one click to this exact show on DataPLT. With the show's own id the page opens with its charts up; without one it searches the name and date. ----
+const DATAPLT = "https://dataiq.primelioninc.com";
+export function dpUrl(kind, { name, date, eventId }, s) {
+  const x = s?.[kind], d = String(date || "").slice(0, 10), p = new URLSearchParams({ q: x?.ln || searchName(name) });
+  if (d) { p.set("from", d); p.set("to", d); }
+  if (x?.sid) p.set("event", x.sid); else if (eventId) p.set("tm", eventId);
+  return `${DATAPLT}/${kind === "iq" ? "" : "ticket-metrics"}?${p}`;
+}
+export const dpBtns = (what, s) => [["iq", "DataIQ"], ["tm", "TicketMetric"]].map(([k, t]) => h("a", { class: `btn small dp-btn ${s?.[k]?.sid ? "" : "dp-find"}`, href: dpUrl(k, what, s), target: "_blank", rel: "noopener noreferrer", title: s?.[k]?.sid ? `Opens this exact show on ${t}` : `The hub hasn't matched this show on ${t} yet, so this searches for it by name and date`, text: `${t} ↗` }));
+export const whoTag = (me) => h("span", { class: `who ${me ? "me" : "mk"}`, text: me ? "MY OWN" : "MARKET" });
+// What every seller together is doing on this show. Boxed and labelled so it can't be mistaken for your own sales.
+export function marketBlock(s, date, extra) {
+  const q = s.iq, t = s.tm, v = s.vv, p = pace({ ...s, d: date }), day = num(q?.day), chg = day >= 5 ? Math.round((num(q?.chg) || 0) * 100) : 0;
+  const box = (label, rows) => { const r = rows.filter(Boolean); return r.length ? h("div", { class: "mt-box" }, h("small", { text: label }), r.map(([k, x, c, sub]) => h("span", {}, h("b", { class: `mk-v ${c || ""}`, text: x }), ` ${k}`, sub ? h("small", { text: ` ${sub}` }) : ""))) : ""; };
+  const listed = (num(t?.shl) || 0) + (num(t?.sgl) || 0);
+  return h("section", { class: "mt-market" },
+    h("h3", {}, whoTag(false), " All sellers together, not you", p ? h("span", { class: `pill ${p[0]}`, text: p[1] }) : ""),
+    h("div", { class: "mt-boxes" },
+      box("Sold this week", [q && ["DataIQ", fmtInt(num(q.s7) || 0)], t && ["TicketMetric", fmtInt(num(t.s7) || 0)]]),
+      box("Average sale price", [q?.avg && ["DataIQ", fmtMoney(q.avg)], t?.avg && ["TicketMetric", fmtMoney(t.avg)]]),
+      box("Cheapest listed now", [v?.b && ["Vivid", fmtMoney(Math.round(v.b)), vividOld(v) ? "warnc" : "", `before fees, ${ago(v.at)}`], t?.shg && ["StubHub", fmtMoney(t.shg)], q?.sgg ? ["SeatGeek", fmtMoney(q.sgg)] : t?.sgg && ["SeatGeek", fmtMoney(t.sgg), "", "with fees"]]),
+      box("Right now", [day != null && ["sold today", fmtInt(day)], chg && [`price ${chg > 0 ? "up" : "down"} since yesterday`, `${Math.abs(chg)}%`, chg > 0 ? "up" : "down"], listed && ["listed", fmtInt(listed)]])),
+    h("div", { class: "mt-foot" }, s.at ? h("small", { class: "muted", text: `Checked ${ago(s.at)}` }) : "", extra || ""));
+}
+export const savedShow = (what) => hitFor(itemOf(what)); // the hub's saved market numbers for one show; never spends a search
 export function marketLine(s, when) {
   const p = pace(s), q = s.iq, t = s.tm;
   return h("div", { class: "mk-line" }, s.vv?.b ? h("span", {}, h("b", { text: "Vivid get-in " }), vividPrice(s.vv)) : null, p ? h("span", { class: `pill ${p[0]}`, text: p[1] }) : null,

@@ -2,6 +2,7 @@
 import { sb, h, fetchAll, fmtMoney, fmtInt, fmtPct, fmtDate, monthLabel, todayISO, roiTier, modal, copyText, loadOrders, seatInfo } from "./common.js";
 import { barChart, lineChart, legend } from "./charts.js";
 import { exportCsv } from "./dashboard.js";
+import { showPanel } from "./mine.js";
 import { loadPrefs, savePrefs, arrange } from "./layout.js";
 
 const COLS = "id,discord_message_id,order_number,artist,venue,city,event_date,section,row_name,quantity,total_sale,total_cost,profit,roi,cost_per,sold_per,purchase_date,purchased_at,sold_date,sold_at,account,marketplace,result,created_at";
@@ -404,12 +405,26 @@ function table(cols, rows, opts = {}) {
     if (sortable) { const go = () => { if (sortState[0] === k) sortState[1] *= -1; else { sortState[0] = k; sortState[1] = al === "r" ? -1 : 1; } opts.onSort(); }; th.onclick = go; th.onkeydown = (e) => { if (e.key === "Enter") go(); }; }
     return th;
   })));
-  const tbody = h("tbody", {}, rows.map((r, i) => h("tr", { class: opts.rowClass ? opts.rowClass(r, i) : "" }, cols.map(([k, , al, render]) => {
+  const tbody = h("tbody", {}, rows.map((r, i) => { const row = h("tr", { class: opts.rowClass ? opts.rowClass(r, i) : "" }, cols.map(([k, , al, render]) => {
     const v = render ? render(r, i) : r[k];
     return h("td", { class: al || "" }, v instanceof Node ? v : String(v ?? "—"));
-  }))));
-  return h("div", { class: "table-wrap" }, h("table", {}, thead, tbody));
+  })); if (opts.more) expand(row, r, cols.length, opts.more); return row; }));
+  return h("div", { class: `table-wrap ${opts.more ? "has-more" : ""}` }, h("table", {}, thead, tbody));
 }
+// click anywhere on a row to open the full picture under it; one open at a time
+function expand(row, r, span, more) {
+  row.classList.add("can-open"); row.title = "Click to see this show: your tickets and the market";
+  row.addEventListener("click", (e) => {
+    if (e.target.closest("a, button") || String(getSelection())) return;
+    const was = row.nextElementSibling?.classList.contains("row-more"); row.parentNode.querySelectorAll(".row-more").forEach((x) => { x.previousElementSibling.classList.remove("open"); x.remove(); });
+    if (!was) { row.classList.add("open"); row.after(h("tr", { class: "row-more" }, h("td", { colspan: String(span) }, more(r)))); }
+  });
+}
+const showMore = (r) => {
+  const mine = ALL.filter((x) => x.artist === r.artist), a = agg(mine);
+  return showPanel({ name: r.artist, date: r.event_date, city: String(r.city || "").split(",")[0], venue: r.venue }, CFG.inventory,
+    h("p", { class: "show-hist" }, h("b", { text: CFG.inventory ? "All your sales of this artist: " : "All PLT sales of this artist: " }), `${plural(a.n, "sale")} · `, h("b", { class: cls(a.profit), text: `${sm(a.profit)} (${sp(a.roi)})` }), a.tickets ? ` · bought ${money(a.cost / a.tickets)} → sold ${money(a.revenue / a.tickets)} each` : ""));
+};
 function sortRows(rows, [key, dir], getter) {
   return [...rows].sort((a, b) => {
     const x = getter ? getter(a, key) : a[key], y = getter ? getter(b, key) : b[key];
@@ -473,7 +488,7 @@ const TABVIEWS = {
       ["sold_per", "Sold per", "r", (r) => money(r.sold_per)],
       ["marketplace", "Sold on", "", (r) => r.marketplace || "—"],
       ["order_number", "Order", "", (r) => h("div", {}, h("span", { class: "num", text: r.order_number || "—" }), h("span", { class: "sub", text: [r.purchase_date && `bought ${dayLabel(r.purchase_date)}`, r.order && r.order.bought_on, r.order && r.order.card].filter(Boolean).join(" · ") }))],
-    ], pageRows, { sortState: UI.salesSort, onSort: paint });
+    ], pageRows, { sortState: UI.salesSort, onSort: paint, more: showMore });
     const cols = [["day", "Sold date"], ["artist", "Artist"], ["event_date", "Show date"], ["venue", "Venue"], ["city", "City"], ["section", "Section"], ["row_name", "Row"], ["seats", "Seats"], ["quantity", "Tickets"], ["total_sale", "Total"], ["total_cost", "Cost"], ["profit", "Profit"], ["roi", "ROI"], ["cost_per", "Cost per"], ["sold_per", "Sold per"], ["marketplace", "Sold on"], ["account", "Account"], ["order_number", "Order #"]];
     // canceled sales are kept, but no total anywhere counts them
     const gone = h("div", {});
