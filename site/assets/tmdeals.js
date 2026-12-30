@@ -3,7 +3,7 @@
 import { sb, h, toast, niceError, fmtInt, fmtMoney, fmtDate, copyText } from "./common.js";
 import { pushLine } from "./push.js";
 import { loadMine, losing, mineTag, mineBlock } from "./mine.js";
-import { loadMarket, marketSlot, marketLine, marketMove, vividPrice, vividBtn, vividNote, watchMarket, searchName } from "./market.js";
+import { loadMarket, marketSlot, marketLine, marketMove, vividOld, vividPrice, vividBtn, vividNote, watchMarket, searchName } from "./market.js";
 
 const OFFER = { "2for1": { t: "2 for 1", code: "TMN241", tip: "Buy two, pay for one, with this code (fees not included)" }, "4pack": { t: "4-Pack", tip: "Pick the Me+3 or 4-Pack ticket type at checkout. The saving varies by show." }, TMNTX: { t: "Up to 50% off", code: "TMNTX", tip: "Use this passcode. The saving varies by show." } };
 const MARK = { play: ["✓", "good", "Play"], watch: ["◉", "warn", "Keep an eye on"], pass: ["✕", "bad", "Pass"] };
@@ -48,7 +48,7 @@ export async function renderTmDeals(box, mark) {
   function price(g) {
     g.m = null; const paid = marks.get(g.k)?.paid; g.c = cheapest(g.rows.map((r) => costOf(r, hits[r.id], paid))); g.j = judge(g.rows, g.c);
     for (const r of g.rows) {
-      const s = hits[r.id], other = Math.min(...[s?.tm?.shg, s?.tm?.sgg, s?.iq?.sgg].map(Number).filter((v) => v > 0)), vv = n(s?.vv?.b) || null, low = vv ?? other, c = costOf(r, s, paid), cost = c?.v ?? null, real = Boolean(c && c.src !== "est");
+      const s = hits[r.id], other = Math.min(...[s?.tm?.shg, s?.tm?.sgg, s?.iq?.sgg].map(Number).filter((v) => v > 0)), vv = n(s?.vv?.b) || null, low = vv == null ? other : vividOld(s.vv) ? Math.min(vv, other) : vv, c = costOf(r, s, paid), cost = c?.v ?? null, real = Boolean(c && c.src !== "est");
       if (!s || !Number.isFinite(low)) continue;
       const m = { low, vv: s.vv, other: Number.isFinite(other) ? other : null, cost, c, real, room: cost ? low / cost - 1 : null, avg: s.tm?.avg || s.iq?.avg || null, week: Math.max(Number(s.tm?.s7) || 0, Number(s.iq?.s7) || 0), wk: [s.iq && ["DataIQ", Number(s.iq.s7) || 0], s.tm && ["TicketM", Number(s.tm.s7) || 0]].filter(Boolean), date: day(r), id: r.id };
       const listed = (Number(s.tm?.shl) || 0) + (Number(s.tm?.sgl) || 0); m.slow = Boolean(s.tm || s.iq) && (m.week < 10 || (listed > 0 && m.week / listed < 0.005)); // hardly any of what's listed is selling
