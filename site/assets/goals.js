@@ -47,7 +47,7 @@ export async function renderGoals(root) {
       if (!s.done) body.push(h("p", { class: "muted small", text: `Three months in a row at ${fmtMoney(t)} or more. To make it by summer, the run has to start in March at the latest (March, April, May).` }));
     } else if (g.kind === "check") {
       const note = h("textarea", { rows: "2", placeholder: "What you've learned, what to try next…", maxlength: "2000", "aria-label": `Notes on ${g.title}` }); note.value = g.note || ""; note.onchange = () => save(sb.from("goals").update({ note: note.value.trim() || null }).eq("id", g.id)).then((ok) => ok && toast("Saved"));
-      body.push(note, h("div", { class: "row" }, h("button", { type: "button", class: "small", onclick: async () => { if (await save(sb.from("goals").update({ done_at: g.done_at ? null : new Date().toISOString() }).eq("id", g.id))) reload(); } }, g.done_at ? "Not done yet" : "Mark done"), /presale/i.test(g.title) ? h("a", { class: "btn small ghost", href: "#presales", text: "Presales ›" }) : ""));
+      body.push(note, h("div", { class: "row" }, h("button", { type: "button", class: "small", onclick: async () => { if (await save(sb.from("goals").update({ done_at: g.done_at ? null : new Date().toISOString() }).eq("id", g.id))) reload(); } }, g.done_at ? "Not done yet" : "Mark done"), /presale/i.test(g.title) ? h("a", { class: "btn small ghost", href: "#playbook", text: "Playbook ›" }) : ""));
     } else {
       body.push(h("div", { class: "gl-ms" }, s.ms.map((m) => cell(mon(m), m > now ? "–" : `${s.count(m)}`, m <= now && s.count(m) >= t, m > now))));
       if (s.early) body.push(h("p", { class: "muted small", text: `December is a warm-up: ${s.count(now)} so far. The goal starts January 1.` }));
