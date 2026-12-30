@@ -1,7 +1,7 @@
 // "Selling, seats left": shows moving on resale while primary still has tickets.
 // Built from every DataIQ/TicketMetric answer already saved, so opening it never spends a search.
 import { sb, h, fmtMoney, fmtInt, fmtDate, toast, niceError } from "./common.js";
-import { loadMine, mineTag, mineBlock } from "./mine.js";
+import { loadMine, losing, mineTag, mineBlock } from "./mine.js";
 import { vividPrice, vividBtn, vividNote, watchMarket } from "./market.js";
 
 const MARK = { play: ["✓", "good", "Play"], watch: ["◉", "warn", "Keep an eye on"], pass: ["✕", "bad", "Pass"] };
@@ -42,7 +42,7 @@ export async function renderMovers(box) {
   }
   function row(r) {
     const open = UI.open === r.tm_id, m = markOf(r), other = Math.min(n(r.sh) || Infinity, n(r.sg) || Infinity);
-    return h("div", { class: `tl-item ${open ? "open" : ""} ${m !== "open" ? `is-${m}` : ""}` },
+    return h("div", { class: `tl-item ${open ? "open" : ""} ${m !== "open" ? `is-${m}` : ""} ${losing([mine[r.tm_id]]) ? "is-losing" : ""}` },
       h("div", { class: "tl-row", onclick: (e) => { if (!e.target.closest("button.tl-m, a")) { UI.open = open ? null : r.tm_id; paint(); } } },
         h("button", { type: "button", class: "tl-name", "aria-expanded": String(open) }, h("b", { text: r.name }), h("small", { text: `${String(r.venue).replace(/\s+-\s+Complex$/i, "")} · ${r.city}, ${r.state}` }), h("span", { class: "tl-tags" }, mineTag([mine[r.tm_id]]) || "", isNew(r) ? h("i", { text: "New" }) : "", h("i", { class: "mv-left", text: `${fmtInt(r.left_n)} left` }))),
         h("span", { class: "tl-date", text: fmtDate(r.d).replace(/, \d{4}$/, "") }), h("span", { class: "tl-offer", text: `${fmtInt(r.left_n)} left` }),

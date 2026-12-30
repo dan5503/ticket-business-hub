@@ -2,7 +2,7 @@
 // One line per show and venue; click it for every date, both sales histories (yours and PLT, kept apart), the market check, and your Play / Watch / Pass.
 import { sb, h, toast, niceError, fmtInt, fmtMoney, fmtDate, copyText } from "./common.js";
 import { pushLine } from "./push.js";
-import { loadMine, mineTag, mineBlock } from "./mine.js";
+import { loadMine, losing, mineTag, mineBlock } from "./mine.js";
 import { loadMarket, marketSlot, marketLine, marketMove, vividPrice, vividBtn, vividNote, watchMarket, searchName } from "./market.js";
 
 const OFFER = { "2for1": { t: "2 for 1", code: "TMN241", tip: "Buy two, pay for one, with this code (fees not included)" }, "4pack": { t: "4-Pack", tip: "Pick the Me+3 or 4-Pack ticket type at checkout. The saving varies by show." }, TMNTX: { t: "Up to 50% off", code: "TMNTX", tip: "Use this passcode. The saving varies by show." } };
@@ -80,7 +80,7 @@ export async function renderTmDeals(box, mark) {
   }
   function row(g) {
     const { r, j } = g, x = g.rows.find((q) => q.h)?.h, m = marks.get(g.k), open = UI.open === g.k, [sig, tone] = signal(g), tag = mineTag(g.rows.map((q) => mine[q.id])), move = tag || m?.mark === "watch" ? marketMove(hits[(g.rows.find((q) => mine[q.id] && hits[q.id]) || g.rows.find((q) => hits[q.id]) || r).id]) : null;
-    return h("div", { class: `tl-item ${open ? "open" : ""} ${m ? `is-${m.mark}` : ""}` },
+    return h("div", { class: `tl-item ${open ? "open" : ""} ${m ? `is-${m.mark}` : ""} ${losing(g.rows.map((q) => mine[q.id])) ? "is-losing" : ""}` },
       h("div", { class: "tl-row", onclick: (e) => { if (!e.target.closest("button.tl-m, a, button.code")) toggle(g); } },
         h("button", { type: "button", class: "tl-name", "aria-expanded": String(open) }, h("b", { text: g.name }), h("small", { text: [r.venue, [r.city, r.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") }), tag || move || fresh(g) ? h("span", { class: "tl-tags" }, tag || "", move || "", fresh(g) ? h("i", { text: "New dates" }) : "") : ""),
         h("span", { class: "tl-date" }, fmtDate(day(r)).replace(/, \d{4}$/, ""), g.rows.length > 1 ? h("small", { text: `${g.rows.length} dates` }) : ""),
