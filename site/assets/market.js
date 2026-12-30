@@ -57,8 +57,8 @@ export async function vividNote(have, all, movers) {
 export const vividBtn = (v, name) => h("a", { class: "btn small vv-btn", href: vividUrl(v, name), target: "_blank", rel: "noopener noreferrer", title: v?.p ? "Opens this show on Vivid Seats" : "Searches Vivid Seats for it", text: "Vivid Seats ↗" });
 // Vivid's lowest ticket: before fees in green (the same price your Base Price extension shows), all-in small beside it
 export const vividUrl = (v, name) => (v?.p ? `https://www.vividseats.com${v.p}` : `https://www.vividseats.com/search?searchTerm=${encodeURIComponent(searchName(name))}`);
-export function vividPrice(v, name) {
-  return h("a", { class: `vv ${v?.b ? "" : "vv-go"}`, href: vividUrl(v, name), target: "_blank", rel: "noopener noreferrer", title: v?.b ? "Lowest ticket on Vivid before fees. Opens this show on Vivid." : "Look on Vivid" }, v?.b ? [h("b", { text: fmtMoney(Math.round(v.b)) }), v.a ? h("small", { text: `all-in ${fmtMoney(Math.round(v.a))}` }) : null] : "Vivid ↗");
+export function vividPrice(v, name, other) {
+  return h("a", { class: `vv ${v?.b ? "" : "vv-go"}`, href: vividUrl(v, name), target: "_blank", rel: "noopener noreferrer", title: v?.b ? "Lowest ticket on Vivid before fees. Opens this show on Vivid." : "Look on Vivid" }, v?.b ? [h("b", { text: fmtMoney(Math.round(v.b)) }), v.a ? h("small", { text: `all-in ${fmtMoney(Math.round(v.a))}` }) : null] : ["Vivid ↗", other > 0 ? h("small", { class: "vv-alt", text: `others ${fmtMoney(Math.round(other))}` }) : null]);
 }
 // Is the market moving? What every seller together sold today and which way the price went. Never your own sales.
 export function marketMove(s) {

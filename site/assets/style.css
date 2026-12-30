@@ -1228,3 +1228,4 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 .tl-tags { flex-wrap: wrap; gap: 2px 10px; } .tl-tags i.mkt { color: var(--text-2); font-weight: 500; }
 .tl-tags i.mt-r { padding: 1px 8px; border-radius: 6px; } .tl-tags i.mt-r.good { background: #12784f; color: #fff; } .tl-tags i.mt-r.bad { background: #b3263f; color: #fff; }
 .tl-item.is-losing { box-shadow: inset 4px 0 #ff4d68; background: rgba(255, 77, 104, .08); } .mt-mine.lose { border-color: rgba(255, 77, 104, .7); background: rgba(255, 77, 104, .1); }
+.tl-n .vv small.vv-alt { display: none; } @media (max-width: 760px) { .tl-n .vv small.vv-alt { display: block; } }

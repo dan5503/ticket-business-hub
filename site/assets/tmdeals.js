@@ -86,7 +86,7 @@ export async function renderTmDeals(box, mark) {
         h("span", { class: "tl-date" }, fmtDate(day(r)).replace(/, \d{4}$/, ""), g.rows.length > 1 ? h("small", { text: `${g.rows.length} dates` }) : ""),
         h("span", { class: "tl-offer", text: g.offers.map((o) => OFFER[o]?.t).join(", ") || "–" }),
         h("span", { class: "tl-n", "data-l": "Cost" }, (g.m?.c || g.c) ? h("b", { class: (g.m?.c || g.c).src === "est" ? "tl-est" : "", title: costTip(g.m?.c || g.c), text: costText(g.m?.c || g.c) }) : h("span", { class: "tl-no", text: "–" })),
-        h("span", { class: "tl-n", "data-l": "Vivid" }, vividPrice(g.m?.vv || g.rows.map((q) => hits[q.id]?.vv).find(Boolean), g.name)),
+        h("span", { class: "tl-n", "data-l": "Vivid" }, vividPrice(g.m?.vv || g.rows.map((q) => hits[q.id]?.vv).find(Boolean), g.name, g.m?.other)),
         h("span", { class: "tl-n tl-sh" }, g.m?.other ? fmtMoney(Math.round(g.m.other)) : h("span", { class: "tl-no", text: "–" })),
         h("span", { class: "tl-sig" }, h("span", { class: `pill ${tone}`, text: g.m?.room != null ? `${sig} ${pc(g.m.room * 100)}` : sig })),
         h("span", { class: "tl-n tl-hide tl-wk" }, g.m?.wk.length ? g.m.wk.map(([src, v]) => h("span", {}, h("small", { text: src }), h("b", { text: fmtInt(v) }))) : h("span", { class: "tl-no", text: "–" })),
