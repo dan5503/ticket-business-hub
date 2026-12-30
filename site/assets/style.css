@@ -1247,8 +1247,7 @@ a.pill-link:hover { filter: brightness(1.2); text-decoration: none; }
 /* verified seats */
 .vs-list { display: grid; gap: 14px; margin-top: 12px; } .vs-card { display: grid; gap: 12px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); min-width: 0; }
 .vs-card header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; } .vs-card h3 { margin: 0; font-size: 19px; } .vs-card header p { margin: 2px 0 0; font-size: 14.5px; } .vs-card section { display: grid; gap: 6px; } .vs-card h4 { margin: 0; font-size: 15px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; } .vs-card section p { margin: 0; }
-.vs-gap { color: #2bd68f; font-weight: 700; } .vs-line { display: flex; gap: 14px; align-items: baseline; } .vs-price { font-size: 21px; min-width: 88px; color: #2bd68f; } .vs-sec-only .vs-price { color: #ffc24d; font-size: 18px; } .vs-secs { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.vs-gap { color: #2bd68f; font-weight: 700; } .vs-line { display: flex; gap: 14px; align-items: baseline; } .vs-price { font-size: 21px; min-width: 88px; color: #2bd68f; } .vs-few .vs-price { color: #ffc24d; font-size: 18px; } .vs-secs { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .vs-sec { padding: 4px 10px; border-radius: 8px; background: rgba(125, 180, 255, .12); font-size: 15px; } .vs-sec small { color: var(--text-2); font-size: 13px; } .vs-low { color: #2bd68f; } .vs-warn, .vs-old { color: #ffc24d; } .vs-warn { margin: 0; font-size: 14.5px; }
 .vs-card.is-play { box-shadow: inset 4px 0 #2bd68f; } .vs-card.is-watch { box-shadow: inset 4px 0 #ffc83d; } .vs-card.is-pass { opacity: .7; } .vs-card.is-losing { box-shadow: inset 4px 0 #ff4d68; }
 @media (max-width: 760px) { .vs-card { padding: 13px; } .vs-line { flex-direction: column; gap: 4px; } }
-.vs-maybe { margin: 12px 0 0; font-size: 18px; } .vs-maybe-p { margin: -8px 0 0; }
