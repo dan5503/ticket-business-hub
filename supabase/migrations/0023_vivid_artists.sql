@@ -77,3 +77,5 @@ update private.vivid_state set last_no = paused_until - interval '24 hours', pau
 create or replace function private.vv_said_no(o uuid, p_error text, p_pause boolean) returns void language sql security definer set search_path = '' as $$
   update private.vivid_artist_tries set at = timestamptz '2020-01-01' where owner_id = o and at > now() - interval '3 minutes';
   update private.vivid_state set error = left(p_error, 200), last_no = case when p_pause then now() else last_no end, paused_until = case when p_pause then now() + case when last_no > now() - interval '24 hours' then interval '24 hours' else interval '3 hours' end else paused_until end where owner_id = o $$;
+-- vivid_files_never_block (2026-12-29): vv_rows_with_key gets a 60s limit, and a name file that fails is retried 6 hours later instead of holding up prices.
+alter function public.vv_rows_with_key(text, jsonb, jsonb, text, text, boolean) set statement_timeout to '60s';
