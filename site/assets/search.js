@@ -1,5 +1,5 @@
 // One search for everything: type an artist, venue, order # or code and see it across the whole hub.
-import { sb, h, fetchAll, fmtMoney, fmtInt, fmtDate, todayISO, copyText } from "./common.js";
+import { sb, h, fetchAll, fmtMoney, fmtInt, fmtDate, todayISO, copyText, emailLink } from "./common.js";
 
 const lc = (v) => (v || "").toLowerCase();
 const sm = (v) => `${v >= 0 ? "+" : "-"}${fmtMoney(Math.abs(v), true)}`;
@@ -58,10 +58,9 @@ export async function renderSearch(root, rest = []) {
     if (orders.length) blocks.push(card(`Orders on your sheet · ${orders.length}`, "#inventory", h("ul", { class: "today-list" }, orders.map((o) =>
       li(h("span", {}, h("b", { class: "num", text: o.order_number }), ` · ${o.artist || ""}`), `${o.event_date ? fmtDate(o.event_date) : ""} · ${o.quantity || "?"} tix · ${fmtMoney(o.total_cost || 0, true)} · ${o.account || ""} · bought ${o.purchase_date ? fmtDate(o.purchase_date) : "?"}`)))));
     if (deals.length) {
-      const PAGE = { signup: "#signups", deal: "#deals", presale: "#presales", onsale: "#presales" };
       blocks.push(card(`Presales, sign-ups & deals · ${deals.length}`, "#presales", h("ul", { class: "today-list" }, deals.map((e) =>
         li(h("span", {}, h("span", { class: "pill", text: e.kind }), " ", h("b", { text: (e.artists || [])[0] || e.event_name || "" }), ` ${e.discount ? `· ${e.discount} ` : ""}· ${e.subject}`),
-          `${e.starts_at ? `starts ${fmtDate(e.starts_at)}` : `emailed ${fmtDate(e.received_at)}`}${e.done ? " · done" : ""}`, PAGE[e.kind] || "#presales")))));
+          `${e.starts_at ? `starts ${fmtDate(e.starts_at)}` : `emailed ${fmtDate(e.received_at)}`}${e.done ? " · done" : ""}`, emailLink(e))))));
     }
     if (codes.length) blocks.push(card(`Presale codes · ${codes.length}`, "#codes", h("ul", { class: "today-list" }, codes.map((c) =>
       h("li", {}, h("button", { type: "button", class: "pc-code num", onclick: () => copyText(c.code, "Code copied") }, c.code),

@@ -13,7 +13,8 @@ export const loadMovers = () => sb.rpc("movers_list").then((r) => { if (r.error)
 const none = () => h("span", { class: "tl-no", text: "–" });
 const hist = (q, roi) => (q ? h("span", {}, h("b", { class: roi < 0 ? "down" : "up", text: `${roi > 0 ? "+" : ""}${Math.round(roi)}%` }), h("small", { text: ` ${fmtInt(q)}` })) : none());
 
-export async function renderMovers(box) {
+export async function renderMovers(box, focus) {
+  if (focus) { UI.mark = "all"; UI.q = ""; UI.open = focus; } // one show, opened from Today
   box.replaceChildren(h("p", { class: "muted", text: "Loading…" }));
   const [first, own, mk] = await Promise.all([loadMovers(), loadMine(), sb.from("tm_marks").select("k,mark,note,at").like("k", "mv|%")]);
   let rows = first, mine = own; const marks = new Map((mk.data || []).map((m) => [m.k, m]));
@@ -58,6 +59,7 @@ export async function renderMovers(box) {
     note.textContent = `${fmtInt(rows.filter((r) => r.strong).length)} strong and ${fmtInt(rows.filter((r) => !r.strong).length)} thinner ones. Resale is selling, primary still has 40 or more seats, and the cheapest resale ticket is above the cheapest primary one.`;
     bar.replaceChildren(h("div", { class: "seg", role: "group", "aria-label": "Your marks" }, [["open", "To look at"], ["play", "Plays"], ["watch", "Watching"], ["pass", "Passed"], ["all", "All"]].map(([v, t]) => h("button", { type: "button", class: UI.mark === v ? "on" : "", onclick: () => { UI.mark = v; UI.open = null; paint(); } }, `${t} ${fmtInt(pick(v).length)}`))));
     const head = h("div", { class: "tl-row tl-head" }, COLS.map(([c, t, , dir, tip]) => h("button", { type: "button", class: `tl-h-${c} ${k === c ? "on" : ""}`, title: tip || `Sort by ${t.toLowerCase()}`, onclick: () => { UI.sort = k === c ? [c, -d] : [c, dir]; paint(); } }, t, k === c ? (d > 0 ? " ▲" : " ▼") : "")), h("span", { text: "Mark" }));
+    if (focus) list.sort((a, b) => (b.tm_id === focus) - (a.tm_id === focus));
     out.replaceChildren(...(list.length ? [head, ...list.map(row)] : [h("p", { class: "muted tl-empty", text: rows.length ? "Nothing here." : "Nothing fits right now. This fills in as searches run." })]));
   }
   box.replaceChildren(note, vnote, h("div", { class: "tl-bar" }, bar, search, sorts), out); paint(); tellVivid();

@@ -1,5 +1,5 @@
 // Today: one screen of what needs you now. Every card links to its full page.
-import { sb, h, fetchAll, roiTier, ROI_TIERS, fmtMoney, fmtInt, fmtDate, todayISO, loadOrders, seatInfo, loadGifts, giftFix } from "./common.js";
+import { sb, h, fetchAll, roiTier, ROI_TIERS, fmtMoney, fmtInt, fmtDate, todayISO, loadOrders, seatInfo, loadGifts, giftFix, emailLink } from "./common.js";
 import { loadPrefs, arrange } from "./layout.js";
 import { buyScore } from "./learning.js";
 import { loadMarket, marketSlot } from "./market.js";
@@ -142,7 +142,7 @@ export async function renderToday(root) {
       h("span", { class: "sub", text: x.detail || "" }));
     const VB = { signup: "Sign up by", presale: "Presale", onsale: "On sale", deal: "Deal ends" };
     const bigItem = (e) => { const at = e.kind === "deal" ? e.ends_at : e.starts_at; return h("li", {},
-      h("a", { href: e.kind === "signup" ? "#signups" : e.kind === "deal" ? "#deals" : "#presales" }, h("span", { class: "pill bad", text: "🔥 Big" }), " ", h("b", { text: (e.artists || [])[0] || e.subject }), ` · ${VB[e.kind] || e.kind}${at ? ` ${when(at)}` : ""}`),
+      h("a", { href: emailLink(e) }, h("span", { class: "pill bad", text: "🔥 Big" }), " ", h("b", { text: (e.artists || [])[0] || e.subject }), ` · ${VB[e.kind] || e.kind}${at ? ` ${when(at)}` : ""}`),
       h("span", { class: "sub", text: [`score ${e.score}`, e.my_n ? `you sold ${fmtInt(e.my_n)}` : "", e.plt_n ? `${fmtInt(e.plt_n)} PLT sales` : ""].filter(Boolean).join(" · ") })); };
     const total = orders.length + health.length + bigs.length;
     blocks.push(card(`⚠ Needs you now · ${total}`, null, h("ul", { class: "today-list" }, [...health.map(fix), ...orders.slice(0, 6).map(item), ...bigs.map(bigItem)]), "today-alert"));
@@ -164,11 +164,10 @@ export async function renderToday(root) {
 
   const dl = upcoming.map((e) => ({ ...e, score: scores.get(e.id) || 0, at: e.kind === "deal" ? e.ends_at : e.starts_at }))
     .sort((a, b) => (b.score >= 75) - (a.score >= 75) || Date.parse(a.at) - Date.parse(b.at)).slice(0, 8);
-  const PAGE = { signup: "#signups", deal: "#deals", presale: "#presales", onsale: "#presales" };
   const VERB = { signup: "Sign-up closes", presale: "Presale", onsale: "On sale", deal: "Deal ends" };
   blocks.push(card("Deadlines · next 48 hours", "#presales", dl.length ? h("ul", { class: "today-list" }, dl.map((e) => {
     const u = until(e.at);
-    return h("li", {}, h("a", { href: PAGE[e.kind] || "#presales" },
+    return h("li", {}, h("a", { href: emailLink(e) },
       e.score >= 75 ? h("span", { class: "pill bad", text: "🔥 Big" }) : e.score >= 50 ? h("span", { class: "pill warn", text: "Worth a look" }) : "",
       " ", h("b", { text: (e.artists || [])[0] || e.event_name || e.subject }), ` · ${VERB[e.kind] || e.kind}${e.discount ? ` (${e.discount})` : ""} `,
       h("span", { class: u.c, text: u.t })),
@@ -276,7 +275,7 @@ export async function renderToday(root) {
   // ---------- selling on resale while primary still has seats ----------
   const mv = (await moversLeft).filter((m) => m.strong);
   if (mv.length) blocks.push(card(`Moving with seats sitting · ${fmtInt(mv.length)} show${mv.length === 1 ? "" : "s"}`, "#deals/movers", h("ul", { class: "today-list" }, mv.slice(0, 6).map((m) => h("li", {},
-    h("a", { href: "#deals/movers" }, m.first && Date.now() - Date.parse(m.first) < 864e5 ? h("span", { class: "pill warn", text: "New" }) : null, h("b", { text: m.name }), ` · ${m.city} · ${fmtDate(m.d)}`),
+    h("a", { href: `#deals/movers/${m.tm_id}` }, m.first && Date.now() - Date.parse(m.first) < 864e5 ? h("span", { class: "pill warn", text: "New" }) : null, h("b", { text: m.name }), ` · ${m.city} · ${fmtDate(m.d)}`),
     h("span", { class: "sub", text: `${fmtInt(m.left_n)} primary left from ${fmtMoney(Math.round(m.lo))} · resale from ${fmtMoney(Math.round(m.low))} · ${fmtInt(m.s7)} sold this week` }))))));
   const marketRows = await loadMarket();
   blocks.push(card(`Sell soon · ${fmtInt(st.length)} show${st.length === 1 ? "" : "s"} · ${fmtMoney(atRisk, true)} at cost`, "#inventory", st.length ? h("ul", { class: "today-list" }, st.slice(0, 8).map((s) => {

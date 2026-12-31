@@ -269,6 +269,8 @@ export function roiTier(roi) {
   const t = TIERS.find(([min]) => roi >= min);
   return { k: t[1], emoji: t[2], label: t[3] };
 }
+// opens the page an email landed on, with that exact email at the top
+export const emailLink = (e) => (e.kind === "deal" ? "#deals/email/" : e.kind === "signup" ? "#signups/item/" : "#presales/item/") + e.id;
 /* ---------- orders bought with a free gift card: counted at the regular ticket price, with the real numbers kept in r.real and the extra in r.gift ---------- */
 let giftsP = null, giftsAt = 0;
 export const orderKey = (o) => String(o || "").replace(/[\s#]/g, "").toUpperCase();

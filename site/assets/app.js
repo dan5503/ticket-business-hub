@@ -1,4 +1,4 @@
-import { sb, $, $$, h, requireSession, clearDataCache, forgetRecent, toast, fmtMoney, fmtPct, loadGifts, giftFix } from "./common.js";
+import { sb, $, $$, h, requireSession, clearDataCache, forgetRecent, toast, fmtMoney, fmtPct, loadGifts, giftFix, emailLink } from "./common.js";
 import { makePortfolio, MY_TABS, PLT_TABS } from "./portfolio.js";
 import { renderInventory } from "./inventory.js";
 import { startSortableTables } from "./sortable.js";
@@ -37,7 +37,7 @@ const lastIn = (() => { try { return JSON.parse(localStorage.getItem("hub-last-p
 const dots = {};
 function paintNav(key) {
   const g = groupOf(key);
-  if (g) { const page = location.hash.slice(1) || g[3][0][0]; lastIn[g[0]] = page; try { localStorage.setItem("hub-last-page", JSON.stringify(lastIn)); } catch {} }
+  if (g) { const page = location.hash.slice(1).replace(/^(deals|presales|signups)\/(email|item|movers)\/.+$/, "$1") || g[3][0][0]; lastIn[g[0]] = page; try { localStorage.setItem("hub-last-page", JSON.stringify(lastIn)); } catch {} }
   // go back to the last page used in that area, but only if that page still belongs to it (pages can move between areas)
   const href = (gr) => { const last = lastIn[gr[0]], top = (x) => (x || "").split("/")[0]; return `#${last && gr[3].some(([hsh]) => top(hsh) === top(last)) ? last : gr[3][0][0]}`; };
   const btn = (gr, cls) => h("a", { class: `${cls} ${g && g[0] === gr[0] ? "active" : ""}`, href: href(gr), "data-group": gr[0] },
@@ -114,7 +114,6 @@ const baseTitle = document.title;
 
 /* ---------- big presale alerts (🔥 75+ and "worth a look" 50+) ---------- */
 let bigs = [];
-const PAGE_FOR = { signup: "signups", deal: "deals", presale: "presales", onsale: "presales" };
 const bigBar = h("div", { class: "big-bar hidden", role: "status" });
 $("#view").before(bigBar);
 async function markSeen(ids) {
@@ -132,7 +131,7 @@ function paintBig() {
     h("b", { text: top.score >= 75 ? "🔥 Big one" : "Worth a look" }),
     h("span", { text: `${(top.artists || [])[0] || top.subject}${due ? ` · ${top.kind === "signup" ? "sign up by" : "starts"} ${due}` : ""}${bigs.length > 1 ? ` · +${bigs.length - 1} more` : ""}` }),
     h("span", { class: "spacer" }),
-    h("a", { class: "btn small", href: `#${PAGE_FOR[top.kind] || "presales"}`, onclick: () => markSeen([top.id]) }, "Open"),
+    h("a", { class: "btn small", href: emailLink(top), onclick: () => markSeen([top.id]) }, "Open"),
     h("button", { type: "button", class: "small ghost", onclick: () => markSeen(bigs.map((b) => b.id)) }, bigs.length > 1 ? "Dismiss all" : "Dismiss"));
 }
 async function loadBig() {
@@ -184,7 +183,7 @@ function paintPanel() {
   } }, `Desktop alerts: ${prefs.desktop ? "on" : "off"}`);
   panel.replaceChildren(
     ...(bigs.length ? [h("div", { class: "notes-head" }, h("b", { text: "Big presales" })),
-      ...bigs.map((b) => h("a", { class: "note unread big-note", href: `#${PAGE_FOR[b.kind] || "presales"}`, onclick: () => markSeen([b.id]) },
+      ...bigs.map((b) => h("a", { class: "note unread big-note", href: emailLink(b), onclick: () => markSeen([b.id]) },
         h("div", { class: "a", text: `${b.score >= 75 ? "🔥 " : ""}${(b.artists || [])[0] || b.subject}` }),
         h("div", { class: "p up", text: String(b.score) }),
         h("div", { class: "m", text: b.subject || "" })))] : []),

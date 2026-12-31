@@ -25,28 +25,29 @@ function until(iso) {
   return { text: `in ${Math.round(m / 1440)} days`, c: "" };
 }
 
-export const renderPresales = (root) => renderInbox(root, "presales");
+export const renderPresales = (root, args = []) => renderInbox(root, "presales", args[0] === "item" ? args[1] : null);
 // Deals has four sources: exact seats from the daily seat-map check, shows selling on resale with primary seats left, Ticketmaster's own live deals page, and offers from your inbox
 let source = "seats"; try { source = localStorage.getItem("hub-deals-src2") || "seats"; } catch {}
 export async function renderDeals(root, args = []) {
-  if (["movers", "seats"].includes(args[0])) source = args[0]; // opened from Today
+  if (["movers", "seats", "email"].includes(args[0])) source = args[0]; // opened from Today
+  let focus = args[1] || null;
   const watching = args[0] === "watching"; if (watching) source = "live"; // opened from an alert
   const box = h("div", {}), tabs = h("div", { class: "vt-tabs tmd-src" });
   let stop = null, turn = 0;
   async function show() {
     const my = ++turn; if (typeof stop === "function") stop(); stop = null;
-    tabs.replaceChildren(...[["seats", "Verified seats"], ["live", "Live on Ticketmaster"], ["movers", "Moving with seats sitting"], ["email", "From your email"]].map(([k, t]) => h("button", { type: "button", class: source === k ? "on" : "", "aria-pressed": String(source === k), onclick: () => { source = k; try { localStorage.setItem("hub-deals-src2", k); } catch {} show(); } }, t)));
+    tabs.replaceChildren(...[["seats", "Verified seats"], ["live", "Live on Ticketmaster"], ["movers", "Moving with seats sitting"], ["email", "From your email"]].map(([k, t]) => h("button", { type: "button", class: source === k ? "on" : "", "aria-pressed": String(source === k), onclick: () => { focus = null; source = k; try { localStorage.setItem("hub-deals-src2", k); } catch {} show(); } }, t)));
     const el = h("div", {}); box.replaceChildren(el);
-    try { const s = source === "live" ? await renderTmDeals(el, watching ? "watch" : null) : source === "seats" ? await renderSeats(el) : source === "movers" ? await renderMovers(el) : await renderInbox(el, "deals"); if (my === turn) stop = s; else if (typeof s === "function") s(); }
+    try { const s = source === "live" ? await renderTmDeals(el, watching ? "watch" : null) : source === "seats" ? await renderSeats(el) : source === "movers" ? await renderMovers(el, focus) : await renderInbox(el, "deals", focus); if (my === turn) stop = s; else if (typeof s === "function") s(); }
     catch (e) { if (my === turn) el.replaceChildren(h("p", { class: "down", text: niceError(e) })); }
   }
   root.replaceChildren(tabs, box);
   await show();
   return () => { turn++; if (typeof stop === "function") stop(); };
 }
-export const renderSignups = (root) => renderInbox(root, "signups");
+export const renderSignups = (root, args = []) => renderInbox(root, "signups", args[0] === "item" ? args[1] : null);
 
-async function renderInbox(root, mode) {
+async function renderInbox(root, mode, focusId) {
   const prioP = sb.from("deal_priority").select("id,score,top_artist,my_n,my_profit,my_roi,plt_n,p7_n,charts,best_rank,listeners").then((r) => r.data || []).catch(() => []);
   const [emails, sources, sales, inv, plt] = await Promise.all([
     fetchAll("deal_emails", "id,gmail_id,received_at,sender_name,sender_email,subject,kind,artists,codes,starts_at,ends_at,link,summary,pinned,done,discount,event_name,venue,city,event_dates,buy_link,buy_site,buy_note", "received_at").catch(() => []),
@@ -179,7 +180,7 @@ async function renderInbox(root, mode) {
   async function setFlag(e, field, value) {
     const { error } = await sb.from("deal_emails").update({ [field]: value }).eq("id", e.id);
     if (error) return toast(niceError(error), "error");
-    e[field] = value; mode === "deals" ? (paintDeals(), paintCash()) : mode === "signups" ? paintSignups() : paint();
+    e[field] = value; paintFocus(); mode === "deals" ? (paintDeals(), paintCash()) : mode === "signups" ? paintSignups() : paint();
   }
   const copy = (code) => h("button", { type: "button", class: "code", title: "Copy code", onclick: async () => { try { await navigator.clipboard.writeText(code); toast(`Copied ${code}`, "ok"); } catch { toast("Couldn't copy. Select the code instead.", "error"); } } }, code);
 
@@ -205,6 +206,14 @@ async function renderInbox(root, mode) {
         h("button", { type: "button", class: "small ghost", text: e.done ? "Undo" : "Done", onclick: () => setFlag(e, "done", !e.done) })));
   }
 
+  // the one email you clicked on Today, an alert or Search: always at the top, whatever the tabs and filters below show
+  const focusBox = h("div", { class: "focus-box" });
+  function paintFocus() {
+    if (!focusId) return;
+    const e = emails.find((x) => x.id === focusId), what = mode === "deals" ? "deal" : e?.kind === "onsale" ? "on sale" : mode === "signups" ? "sign-up" : "presale";
+    focusBox.replaceChildren(h("div", { class: "focus-head" }, h("b", { text: e ? `The ${what} you opened` : "That one is no longer in your list" }), h("button", { type: "button", class: "small ghost", text: "Close", onclick: () => { focusId = null; focusBox.replaceChildren(); } })), e ? (mode === "deals" ? dealCard(e) : item(e)) : "");
+  }
+  const showFocus = () => { paintFocus(); if (focusId) window.scrollTo(0, 0); };
   const listBox = h("div");
   function paint() {
     const now = Date.now(), recent = now - 14 * 86400000;
@@ -372,12 +381,12 @@ async function renderInbox(root, mode) {
     root.replaceChildren(
       h("div", { class: "page-head" }, h("div", {},
         h("h1", { text: "Deals" }),
-        h("p", { class: "sub", text: `Discounts, promo codes, BOGO and free-ticket offers from ${MAILBOX}, with the Ticketmaster, AXS or SeatGeek page to use them on. ${fmtInt(activeN)} active.` }))),
+        h("p", { class: "sub", text: `Discounts, promo codes, BOGO and free-ticket offers from ${MAILBOX}, with the Ticketmaster, AXS or SeatGeek page to use them on. ${fmtInt(activeN)} active.` }))), focusBox,
       h("div", { class: "stack" },
         card("Concert Cash", cashBox, "Live Nation / Ticketmaster Concert Cash codes found in your emails. Each code works like a gift card: one code per order, at Ticketmaster checkout under \"+ Add Credits / Promo Codes / Gift Codes\", on Live Nation-promoted shows. Tap a code to copy it, and tap Done once it's used."),
         card("Ticket deals", dealBox, "Scanned three times a day. Sorted by which ends first. Each deal shows past results for that artist in two separate books, Your sales (#danielbehnam-sales) and PLT sales (#plt-sales): profit, ROI, average bought and sold price per ticket, and every sale with its section and row. Tap a code to copy it.")));
     paintDeals();
-    paintCash();
+    paintCash(); showFocus();
     arrange(root, "deals2");
     return;
   }
@@ -386,12 +395,12 @@ async function renderInbox(root, mode) {
     root.replaceChildren(
       h("div", { class: "page-head" }, h("div", {},
         h("h1", { text: "Signups" }),
-        h("p", { class: "sub", text: `Presales you have to register for first (artist presale sign-ups, Verified Fan, Seated), pulled out of ${MAILBOX}. ${fmtInt(openN)} open.` }))),
+        h("p", { class: "sub", text: `Presales you have to register for first (artist presale sign-ups, Verified Fan, Seated), pulled out of ${MAILBOX}. ${fmtInt(openN)} open.` }))), focusBox,
       h("div", { class: "stack" },
         card("Presale sign-ups", signBox, "Sorted by the date in the email (sign-up deadline or presale start). Once you've registered, tap Done. Yellow means you hold tickets for that artist; sold artists show your ROI (green made money, red lost money)."),
         card("Sign up for more presales", trackerBox, "Only places that aren't emailing you yet are listed. Live Nation, Ticketmaster, AEG, Goldenvoice, Bowery, AXS, SeatGeek, Bandsintown, MSG, Barclays, MetLife and others already are.")));
     trackerBox.replaceChildren(tracker());
-    paintSignups();
+    paintSignups(); showFocus();
     arrange(root, "signups");
     return;
   }
@@ -399,9 +408,9 @@ async function renderInbox(root, mode) {
   root.replaceChildren(
     h("div", { class: "page-head" }, h("div", {},
       h("h1", { text: "Presales" }),
-      h("p", { class: "sub", text: `Presale codes and on-sales pulled out of ${MAILBOX}.${upcoming ? ` ${upcoming === 1 ? "1 presale starts" : `${upcoming} presales start`} in the next 48 hours.` : ""}` }))),
+      h("p", { class: "sub", text: `Presale codes and on-sales pulled out of ${MAILBOX}.${upcoming ? ` ${upcoming === 1 ? "1 presale starts" : `${upcoming} presales start`} in the next 48 hours.` : ""}` }))), focusBox,
     h("div", { class: "stack" },
       card("Presales and on-sales", listBox, "Sorted every few hours. Presales you have to register for first are on the Signups page. Artists you hold tickets for are marked in yellow; ones you've sold show your ROI (green made money, red lost money; hover for details). Tap a code to copy it.")));
-  paint();
+  paint(); showFocus();
   arrange(root, "deals");
 }
