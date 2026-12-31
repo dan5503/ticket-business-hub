@@ -1,5 +1,5 @@
 // Today: one screen of what needs you now. Every card links to its full page.
-import { sb, h, fetchAll, roiTier, ROI_TIERS, fmtMoney, fmtInt, fmtDate, todayISO, loadOrders, seatInfo } from "./common.js";
+import { sb, h, fetchAll, roiTier, ROI_TIERS, fmtMoney, fmtInt, fmtDate, todayISO, loadOrders, seatInfo, loadGifts, giftFix } from "./common.js";
 import { loadPrefs, arrange } from "./layout.js";
 import { buyScore } from "./learning.js";
 import { loadMarket, marketSlot } from "./market.js";
@@ -50,7 +50,7 @@ export async function renderToday(root) {
     sb.from("deal_emails").select("id,kind,subject,artists,starts_at,ends_at,link,discount,event_name,pinned")
       .eq("done", false).or(`and(kind.in.(presale,onsale,signup),starts_at.gte.${new Date(now - 6 * 3600000).toISOString()},starts_at.lte.${new Date(now + 48 * 3600000).toISOString()}),and(kind.eq.deal,ends_at.gte.${new Date(now).toISOString()},ends_at.lte.${new Date(now + 48 * 3600000).toISOString()})`)
       .limit(80).then((r) => r.data || []),
-    fetchAll("sales", "artist,venue,city,event_date,section,row_name,order_number,profit,total_cost,quantity,sold_at,sold_date,created_at", "created_at").catch(() => []),
+    Promise.all([fetchAll("sales", "artist,venue,city,event_date,section,row_name,order_number,profit,total_cost,quantity,sold_at,sold_date,created_at", "created_at").catch(() => []), loadGifts()]).then(([rows, gifts]) => rows.map((r) => giftFix(r, gifts))),
     sb.from("inventory_outlook").select("artist,venue,event_date,remaining_qty,remaining_cost").gte("event_date", today).lte("event_date", in7).gt("remaining_qty", 0).order("event_date").limit(200).then((r) => r.data || []),
     loadPrefs().catch(() => ({})),
   ]);
@@ -63,7 +63,7 @@ export async function renderToday(root) {
   // ---------- money ----------
   const dayOf = (r) => (r.sold_at ? nyDay.format(new Date(r.sold_at)) : r.sold_date || nyDay.format(new Date(r.created_at)));
   const todayKey = nyDay.format(new Date()), monthKey = todayKey.slice(0, 7);
-  const sum = (rows) => rows.reduce((a, r) => ({ n: a.n + 1, p: a.p + Number(r.profit || 0), t: a.t + Number(r.quantity || 0) }), { n: 0, p: 0, t: 0 });
+  const sum = (rows) => rows.reduce((a, r) => ({ n: a.n + 1, p: a.p + Number(r.profit || 0) + (r.gift || 0), t: a.t + Number(r.quantity || 0) }), { n: 0, p: 0, t: 0 });
   const tday = sum(sales.filter((r) => dayOf(r) === todayKey)), tmon = sum(sales.filter((r) => dayOf(r).startsWith(monthKey)));
   const dim = new Date(Number(monthKey.slice(0, 4)), Number(monthKey.slice(5, 7)), 0).getDate(), dayNow = Number(todayKey.slice(8, 10)), daysLeft = dim - dayNow + 1;
   const goal = Number(prefs.goal) > 0 ? Number(prefs.goal) : todayKey >= "2027" ? 40000 : [10000, 25000, 50000, 75000, 100000].find((g) => g > tmon.p) || 100000;
@@ -203,7 +203,7 @@ export async function renderToday(root) {
     const p = Number(r.profit || 0), c = Number(r.total_cost || 0), roi = c > 0 ? (p / c) * 100 : null, t = roiTier(roi);
     return h("li", { class: `f2 roi-${t.k}`, title: t.label },
       h("div", { class: "f2-l" },
-        h("div", { class: "f2-a" }, h("span", { class: "f2-e", text: t.emoji }), h("b", { text: r.artist || "Sale" })),
+        h("div", { class: "f2-a" }, h("span", { class: "f2-e", text: r.gift ? "🎁" : t.emoji }), h("b", { text: r.artist || "Sale" })),
         h("div", { class: "f2-v", text: [r.venue, r.city].filter(Boolean).join(", ") || "Venue unknown" }),
         h("div", { class: "f2-s", text: seatsOf(r) }),
         h("div", { class: "f2-s", text: [tm(r), `${fmtInt(r.quantity || 0)} tix`, r.event_date ? `show ${showDay(r.event_date)}` : ""].filter(Boolean).join(" · ") })),

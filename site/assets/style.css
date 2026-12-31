@@ -1305,3 +1305,4 @@ li.todo.done { color: var(--muted); text-decoration: line-through; } li.todo.don
   .nt-items { overflow: visible; } .nt-back { display: inline-flex; } .nt-page { overflow: visible; min-height: 45vh; } .nt-edit .nt-title { font-size: 22px; }
   .nt-tools { position: sticky; top: 0; z-index: 5; flex-wrap: nowrap; overflow-x: auto; }
 }
+.modal .foot { flex-wrap: wrap; } .mt-gift { color: #ffc24d; }

@@ -1,5 +1,5 @@
 // Portfolio: trading-terminal style sales analytics.
-import { sb, h, fetchAll, fmtMoney, fmtInt, fmtPct, fmtDate, monthLabel, todayISO, roiTier, modal, copyText, loadOrders, seatInfo } from "./common.js";
+import { sb, h, fetchAll, fmtMoney, fmtInt, fmtPct, fmtDate, monthLabel, todayISO, roiTier, modal, copyText, loadOrders, seatInfo, loadGifts, giftFix, orderKey, toast, niceError } from "./common.js";
 import { barChart, lineChart, legend } from "./charts.js";
 import { exportCsv } from "./dashboard.js";
 import { showPanel } from "./mine.js";
@@ -78,9 +78,9 @@ function norm(r) {
 }
 
 function agg(rows) {
-  const a = { n: rows.length, revenue: 0, cost: 0, profit: 0, tickets: 0, wins: 0, losses: 0, lossAmt: 0, ehh: 0, even: 0 };
+  const a = { n: rows.length, gift: 0, revenue: 0, cost: 0, profit: 0, tickets: 0, wins: 0, losses: 0, lossAmt: 0, ehh: 0, even: 0 };
   for (const r of rows) {
-    a.revenue += r.total_sale; a.cost += r.total_cost; a.profit += r.profit; a.tickets += r.quantity;
+    a.gift += r.gift || 0; a.revenue += r.total_sale; a.cost += r.total_cost; a.profit += r.profit; a.tickets += r.quantity;
     const c = Math.round(r.profit * 100);
     if (c < 0) { a.losses++; a.lossAmt += r.profit; } else if (c === 0) a.even++; else a.wins++;
     if (r.res === "ehh") a.ehh++;
@@ -101,14 +101,14 @@ function groupBy(rows, keyFn) {
 export function makePortfolio(CFG) {
   const isMyRoute = () => location.hash.startsWith(`#${CFG.base}/`) || location.hash === `#${CFG.base}` || (CFG.base === "p" && location.hash === "");
 /* ---------- module state (kept while you move between tabs) ---------- */
-let ALL = null, rootEl = null, routeArgs = [];
+let GIFTS = null, ALL = null, rootEl = null, routeArgs = [];
 const F = { preset: "all", from: "", to: "", artist: "", venue: "", account: "", result: "", type: "", q: "", monthKey: "", yearKey: "" };
 let INV = null, TEAM = null;   // your unsold tickets (with expected profit) and what the company sold in the last 7 days
 const UI = { commission: 20, tagMonth: null, tagVisible: false, bestPer: "month", trendBy: "week", salesSort: ["ts", -1], salesPage: 0, entSort: ["profit", -1], entQ: "", month: null, entityFilter: "", scoreSort: ["score", -1] };
 
 function onNewSale(r) {
   if (!ALL) return;
-  ALL.push(norm(r));
+  ALL.push(norm(giftFix(r, GIFTS)));
   if (rootEl && rootEl.isConnected && isMyRoute()) paint();
 }
 
@@ -138,8 +138,8 @@ async function loadAll() {
   const jobs = [fetchAll(CFG.table, COLS, "created_at")];
   if (CFG.inventory) jobs.push(fetchAll("inventory_outlook", "id,artist,discord_artist,venue,event_date,quantity,remaining_qty,remaining_cost,cost_per,expected_profit,expected_roi,basis", "event_date").catch(() => null),
     fetchAll("plt_artist_7d", "artist,sales,tickets,avg_sold_per,profit,roi,last_sold_at", "artist").catch(() => null));
-  const [[rows, inv, team], orders] = await Promise.all([Promise.all(jobs), CFG.inventory ? loadOrders() : null]);
-  ALL = rows.map(norm);
+  const [[rows, inv, team], orders, gifts] = await Promise.all([Promise.all(jobs), CFG.inventory ? loadOrders() : null, CFG.inventory ? loadGifts() : null]);
+  GIFTS = gifts; ALL = rows.map((r) => norm(giftFix(r, GIFTS)));
   if (orders) ALL.forEach((r) => { const x = seatInfo(r, orders); if (x) { r.seats = x.seats; r.order = x.order; } }); INV = inv; TEAM = team; loadedAt = Date.now();
 }
 /* your unsold tickets for upcoming shows, grouped by the artist name used on Discord */
@@ -330,14 +330,16 @@ function kpiRow(t) {
   const kpi = (label, value, foot, c = "") => h("div", { class: "kpi" }, h("div", { class: "lbl", text: label }), h("div", { class: `v ${c}`, text: value }), h("div", { class: "f", text: foot }));
   const masked = (v, c) => h("div", { class: `v ${UI.tagVisible ? c : "masked"}`, text: UI.tagVisible ? v : "••••••" });
   return h("div", { class: "kpis" },
-    h("div", { class: "kpi tag" }, h("div", { class: "lbl", text: "TAG (net profit)" }), eye, masked(sm(t.profit), cls(t.profit)),
-      h("div", { class: "f", text: t.losses ? `After ${money(Math.abs(t.lossAmt))} in losses` : "No losses" })),
-    h("div", { class: "kpi tag" }, h("div", { class: "lbl", text: `Your commission (${UI.commission}%)` }), masked(money(commissionOf(t.profit)), ""),
+    h("div", { class: "kpi tag" }, h("div", { class: "lbl", text: "TAG (net profit)" }), eye, masked(sm(t.profit + t.gift), cls(t.profit + t.gift)),
+      h("div", { class: "f", text: t.gift ? `Includes ${money(t.gift)} from gift cards` : t.losses ? `After ${money(Math.abs(t.lossAmt))} in losses` : "No losses" })),
+    h("div", { class: "kpi tag" }, h("div", { class: "lbl", text: `Your commission (${UI.commission}%)` }), masked(money(commissionOf(t.profit + t.gift)), ""),
       h("div", { class: "f", text: `${UI.commission}% of the TAG` })),
     kpi("Gross sales", money(t.revenue), `Cost ${money(t.cost)}`),
     kpi("Weighted ROI", sp(t.roi), `Margin ${sp(t.margin)}`, cls(t.roi)),
     kpi("Sales", fmtInt(t.n), `${fmtInt(t.tickets)} tickets · ${fmtInt(t.wins)} win · ${fmtInt(t.losses)} loss`));
 }
+// what you really made, gift cards included: TAG and commission are paid on this
+const asPaid = (r) => (r.gift ? { ...r, profit: r.real.profit, total_cost: r.real.cost, cost_per: r.real.per, roi: r.real.cost > 0 ? (r.real.profit / r.real.cost) * 100 : null, gift: 0, extra: r.gift } : r);
 const commissionOf = (profit) => Math.max(0, profit) * (UI.commission / 100);
 function kpiRowPlain(t) {
   const kpi = (label, value, foot, c = "") => h("div", { class: "kpi" }, h("div", { class: "lbl", text: label }), h("div", { class: `v ${c}`, text: value }), h("div", { class: "f", text: foot }));
@@ -387,12 +389,26 @@ function saleDetails(r) {
   const list = [["Event", o.full_name && lc(o.full_name) !== lc(r.artist) ? o.full_name : ""], ["Show", o.show_text || fmtDate(r.event_date)], ["Venue", [r.venue, r.city].filter(Boolean).join(", ")],
     ["Tickets", [`${r.quantity}`, r.section && `Section ${r.section}`, r.row_name && `Row ${r.row_name}`, r.seats].filter(Boolean).join(" · ")],
     ["Sold for", `${money(r.total_sale)} (${money(r.sold_per)} each)`], ["Cost", `${money(r.total_cost)} (${money(r.cost_per)} each)`], ["Profit", h("span", { class: cls(r.profit), text: `${sm(r.profit)} · ${sp(r.roi)} ROI` })],
+    ["🎁 Gift card", r.gift ? `You really paid ${money(r.real.per)} each, so your real profit was ${sm(r.real.profit)}. The numbers above use the regular price.` : ""],
     ["Sold", [dt(r.sold_at, r.sold_date), r.marketplace && `on ${r.marketplace}`, r.tts != null && `after ${dur(r.tts)}`].filter(Boolean).join(" · ")],
     ["Before the show", r.event_date ? (() => { const d = Math.round((Date.parse(r.event_date + "T12:00:00") - Date.parse(r.day + "T12:00:00")) / DAY); return d >= 0 ? `sold ${plural(d, "day")} ahead` : ""; })() : ""],
     ["Bought", [dt(r.purchased_at, r.purchase_date || o.purchase_date), o.bought_on && `on ${o.bought_on}`, o.card].filter(Boolean).join(" · ")], ["Account", r.account], ["Order #", r.order_number],
     ["Whole order", o.id ? [`${o.quantity} tickets for ${money(Number(o.total_cost))}`, o.seats_text].filter(Boolean).join("\n") : ""]];
   modal(r.artist || "Sale", h("dl", { class: "sale-dl" }, list.filter(([, v]) => v && v !== "—").map(([k, v]) => [h("dt", { text: k }), h("dd", {}, v)])),
-    (close) => [r.order_number ? h("button", { type: "button", onclick: () => copyText(r.order_number, "Order number copied") }, "Copy order #") : "", h("span", { class: "spacer" }), h("button", { type: "button", class: "primary", onclick: () => close() }, "Close")]);
+    (close) => [r.order_number ? h("button", { type: "button", onclick: () => copyText(r.order_number, "Order number copied") }, "Copy order #") : "", giftBtn(r, close), h("span", { class: "spacer" }), h("button", { type: "button", class: "primary", onclick: () => close() }, "Close")]);
+}
+
+// mark an order as paid with a free gift card, so its ROI and profit use the regular price
+function giftBtn(r, done = () => {}) {
+  if (!CFG.inventory || !r.order_number) return "";
+  const key = orderKey(r.order_number), save = async (q, msg) => { const { error } = await q; if (error) return toast(niceError(error), "error"); await loadGifts(true); await loadAll(); toast(msg, "ok"); done(); paint(); };
+  if (r.gift) return h("button", { type: "button", onclick: () => save(sb.from("gift_orders").delete().eq("order_norm", key), "Back to the price you paid") }, "Not a gift card order");
+  return h("button", { type: "button", onclick: () => {
+    const same = ALL.filter((x) => x.artist === r.artist && x.event_date === r.event_date && x.cost_per > r.cost_per).map((x) => x.cost_per).sort((a, b) => a - b);
+    const inp = h("input", { type: "number", min: "0.01", step: "0.01", value: same.length ? String(same[same.length >> 1]) : "", "aria-label": "Regular price per ticket" });
+    modal("🎁 Gift card order", h("div", {}, h("p", { text: `Order ${r.order_number}. What would each ticket have cost without the gift card, fees included?` }), inp, h("p", { class: "muted small", text: "Your results will use this price. What you really paid stays on the sale, and your TAG doesn't change." })),
+      (close) => [h("span", { class: "spacer" }), h("button", { type: "button", onclick: () => close() }, "Cancel"), h("button", { type: "button", class: "primary", onclick: () => { const v = Number(inp.value); if (!(v > 0)) return toast("Enter the regular price", "error"); save(sb.from("gift_orders").upsert({ order_norm: key, regular_cost: v }, { onConflict: "owner_id,order_norm" }), "Marked as a gift card order").then(close); } }, "Save")]);
+  } }, "🎁 Gift card order");
 }
 
 function table(cols, rows, opts = {}) {
@@ -423,7 +439,7 @@ function expand(row, r, span, more) {
 const showMore = (r) => {
   const mine = ALL.filter((x) => x.artist === r.artist), a = agg(mine);
   return showPanel({ name: r.artist, date: r.event_date, city: String(r.city || "").split(",")[0], venue: r.venue }, CFG.inventory,
-    h("p", { class: "show-hist" }, h("b", { text: CFG.inventory ? "All your sales of this artist: " : "All PLT sales of this artist: " }), `${plural(a.n, "sale")} · `, h("b", { class: cls(a.profit), text: `${sm(a.profit)} (${sp(a.roi)})` }), a.tickets ? ` · bought ${money(a.cost / a.tickets)} → sold ${money(a.revenue / a.tickets)} each` : ""));
+    h("p", { class: "show-hist" }, h("b", { text: CFG.inventory ? "All your sales of this artist: " : "All PLT sales of this artist: " }), `${plural(a.n, "sale")} · `, h("b", { class: cls(a.profit), text: `${sm(a.profit)} (${sp(a.roi)})` }), a.tickets ? ` · bought ${money(a.cost / a.tickets)} → sold ${money(a.revenue / a.tickets)} each` : "", a.gift ? ` · 🎁 plus ${money(a.gift)} from gift cards` : ""));
 };
 function sortRows(rows, [key, dir], getter) {
   return [...rows].sort((a, b) => {
@@ -483,13 +499,13 @@ const TABVIEWS = {
       ["quantity", "Tickets", "", tixCell],
       ["total_sale", "Total", "r", (r) => money(r.total_sale)],
       ["profit", "Profit", "r", (r) => h("span", { class: `chip-money ${cls(r.profit)}`, text: sm(r.profit) })],
-      ["roi", "ROI", "r", (r) => { const t = roiTier(r.roi); return h("span", { class: `roi-chip roi-${t.k}`, title: t.label, text: `${t.emoji} ${sp(r.roi)}` }); }],
-      ["cost_per", "Cost per", "r", (r) => money(r.cost_per)],
+      ["roi", "ROI", "r", (r) => { const t = roiTier(r.roi); return h("span", { class: `roi-chip roi-${t.k}`, title: r.gift ? `Gift card order: you paid ${money(r.real.per)} each. Shown at the regular price.` : t.label, text: `${r.gift ? "🎁" : t.emoji} ${sp(r.roi)}` }); }],
+      ["cost_per", "Cost per", "r", (r) => (r.gift ? h("div", {}, money(r.cost_per), h("span", { class: "sub", text: `🎁 paid ${money(r.real.per)}` })) : money(r.cost_per))],
       ["sold_per", "Sold per", "r", (r) => money(r.sold_per)],
       ["marketplace", "Sold on", "", (r) => r.marketplace || "—"],
       ["order_number", "Order", "", (r) => h("div", {}, h("span", { class: "num", text: r.order_number || "—" }), h("span", { class: "sub", text: [r.purchase_date && `bought ${dayLabel(r.purchase_date)}`, r.order && r.order.bought_on, r.order && r.order.card].filter(Boolean).join(" · ") }))],
     ], pageRows, { sortState: UI.salesSort, onSort: paint, more: showMore });
-    const cols = [["day", "Sold date"], ["artist", "Artist"], ["event_date", "Show date"], ["venue", "Venue"], ["city", "City"], ["section", "Section"], ["row_name", "Row"], ["seats", "Seats"], ["quantity", "Tickets"], ["total_sale", "Total"], ["total_cost", "Cost"], ["profit", "Profit"], ["roi", "ROI"], ["cost_per", "Cost per"], ["sold_per", "Sold per"], ["marketplace", "Sold on"], ["account", "Account"], ["order_number", "Order #"]];
+    const cols = [["day", "Sold date"], ["artist", "Artist"], ["event_date", "Show date"], ["venue", "Venue"], ["city", "City"], ["section", "Section"], ["row_name", "Row"], ["seats", "Seats"], ["quantity", "Tickets"], ["total_sale", "Total"], ["total_cost", "Cost"], ["profit", "Profit"], ["roi", "ROI"], ["cost_per", "Cost per"], ["gift", "Gift card extra"], ["sold_per", "Sold per"], ["marketplace", "Sold on"], ["account", "Account"], ["order_number", "Order #"]];
     // canceled sales are kept, but no total anywhere counts them
     const gone = h("div", {});
     if (CFG.inventory) sb.rpc("canceled_sales").then(({ data }) => {
@@ -787,13 +803,13 @@ function calculator() {
 
 /* ---------- TAG & Month (one place for your month: TAG, commission, totals, trend) ---------- */
 function monthView() {
-  const pool = ALL;  // this tab always shows everything for the chosen month
+  const pool = ALL.map(asPaid);  // this tab always shows everything for the chosen month
   const months = [...new Set(pool.map((r) => r.month))].sort().reverse();
   const curKey = nyDay.format(new Date()).slice(0, 7);
   if (!UI.tagMonth || (UI.tagMonth !== "all" && !months.includes(UI.tagMonth))) UI.tagMonth = months.includes(curKey) ? curKey : months[0] || "all";
   const key = UI.tagMonth, isAll = key === "all", isCurrent = key === curKey;
   const rows = isAll ? pool : pool.filter((r) => r.month === key);
-  const t = agg(rows), comm = commissionOf(t.profit);
+  const t = agg(rows), comm = commissionOf(t.profit), extra = rows.reduce((s, r) => s + (r.extra || 0), 0);
   const hide = CFG.showTag && !UI.tagVisible, mask = (v) => (hide ? "••••••" : v);
   const latest = [...rows].sort((a, b) => b.ts - a.ts)[0];
   const asOf = latest ? new Date(latest.ts).toLocaleString("en-US", { timeZone: NY, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
@@ -814,7 +830,7 @@ function monthView() {
   const big = (label, value, c, foot) => h("div", { class: "kpi tag big" }, h("div", { class: "lbl", text: label }), h("div", { class: `v ${hide ? "masked" : c}`, text: mask(value) }), h("div", { class: "f", text: foot }));
   const period = isAll ? "All time" : monthLabel(key, true);
   const head = CFG.showTag
-    ? h("div", { class: "kpis two" }, big(`TAG · ${period}`, sm(t.profit), cls(t.profit), latest ? `Through ${asOf} ET` : "No sales"),
+    ? h("div", { class: "kpis two" }, big(`TAG · ${period}`, sm(t.profit), cls(t.profit), latest ? `Through ${asOf} ET${extra ? ` · includes ${money(extra)} from gift cards` : ""}` : "No sales"),
         big(`Your commission (${UI.commission}% of TAG)`, money(comm), "", "What you've earned for this period"))
     : h("div", { class: "kpis two" }, big(`Profit · ${period}`, sm(t.profit), cls(t.profit), latest ? `Through ${asOf} ET` : "No sales"),
         big("Gross sales", money(t.revenue), "", `Cost ${money(t.cost)}`));
@@ -940,7 +956,8 @@ function recentView() {
         line("Weighted ROI", sp(a.roi), cls(a.roi)),
         line("Win / loss / even", `${a.wins} / ${a.losses} / ${a.even}`),
         line("Lost on losing sales", money(Math.abs(a.lossAmt)), a.lossAmt ? "down" : ""),
-        CFG.showTag ? line(`Commission (${UI.commission}%)`, mask(money(commissionOf(a.profit)))) : [],
+        CFG.showTag ? line(`Commission (${UI.commission}%)`, mask(money(commissionOf(a.profit + a.gift)))) : [],
+        a.gift ? line("🎁 Extra from gift cards", mask(sm(a.gift)), hide ? "" : "up") : [],
         line("Best sale", best ? `${best.artist} ${mask(sm(best.profit))}` : "—"),
         line("Top artist", top ? `${top.key} ${mask(sm(top.profit))}` : "—"),
       ].flat()));

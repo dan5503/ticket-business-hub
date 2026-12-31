@@ -1,4 +1,4 @@
-import { sb, h, CONFIG, fmtMoney, fmtInt, fmtDate, fmtDateTime, fmtPct, signClass, toast, modal, copyText, niceError } from "./common.js";
+import { sb, h, CONFIG, fmtMoney, fmtInt, fmtDate, fmtDateTime, fmtPct, signClass, toast, modal, copyText, niceError, loadGifts, giftFix } from "./common.js";
 import { parseSalePosts } from "./parse.js";
 import { makeBoard } from "./layout.js";
 
@@ -11,11 +11,12 @@ const ago = (iso) => {
 export async function renderDiscord(root) {
   const [countRes, recentRes, runsRes, keysRes] = await Promise.all([
     sb.from("sales").select("id", { count: "exact", head: true }),
-    sb.from("sales").select("artist,venue,event_date,quantity,total_sale,profit,roi,sold_date,sold_at,marketplace,created_at").order("sold_at", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }).limit(15),
+    sb.from("sales").select("order_number,total_cost,artist,venue,event_date,quantity,total_sale,profit,roi,sold_date,sold_at,marketplace,created_at").order("sold_at", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }).limit(15),
     sb.from("sync_runs").select("source,received,added,created_at").eq("kind", "sales").order("created_at", { ascending: false }).limit(10),
     sb.from("sync_keys").select("id,label,key_hint,created_at,last_used_at,revoked_at").order("created_at", { ascending: false }),
   ]);
   for (const r of [countRes, recentRes, runsRes, keysRes]) if (r.error) throw r.error;
+  const gifts = await loadGifts(); recentRes.data = recentRes.data.map((r) => giftFix(r, gifts));
   const runs = runsRes.data, last = runs[0];
   const activeKeys = keysRes.data.filter((k) => !k.revoked_at);
   const lastUsed = activeKeys.map((k) => k.last_used_at).filter(Boolean).sort().at(-1);

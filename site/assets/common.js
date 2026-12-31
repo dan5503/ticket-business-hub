@@ -269,6 +269,22 @@ export function roiTier(roi) {
   const t = TIERS.find(([min]) => roi >= min);
   return { k: t[1], emoji: t[2], label: t[3] };
 }
+/* ---------- orders bought with a free gift card: counted at the regular ticket price, with the real numbers kept in r.real and the extra in r.gift ---------- */
+let giftsP = null, giftsAt = 0;
+export const orderKey = (o) => String(o || "").replace(/[\s#]/g, "").toUpperCase();
+export function loadGifts(fresh) {
+  if (fresh || !giftsP || Date.now() - giftsAt > 60000) {
+    giftsAt = Date.now();
+    giftsP = sb.from("gift_orders").select("order_norm,regular_cost").then(({ data, error }) => { if (error) giftsP = null; return new Map((data || []).map((g) => [g.order_norm, Number(g.regular_cost)])); }, () => { giftsP = null; return new Map(); });
+  }
+  return giftsP;
+}
+export function giftFix(r, gifts) {
+  const per = gifts && gifts.get(orderKey(r.order_number)), q = Number(r.quantity || 0);
+  if (!per || !q || r.real) return r;
+  const paid = Number(r.total_cost || 0), was = Number(r.profit || 0), cost = Math.round(per * q * 100) / 100, profit = Math.round((was + paid - cost) * 100) / 100, roi = (profit / cost) * 100;
+  return { ...r, total_cost: cost, cost_per: per, profit, roi, result: roiTier(roi).label.toUpperCase(), gift: Math.round((was - profit) * 100) / 100, real: { cost: paid, per: paid / q, profit: was } };
+}
 export const ROI_TIERS = [...TIERS.map(([min, k, e, l], i) => ({ k, emoji: e, label: l, range: i === 0 ? `${min}%+` : `${min}–${TIERS[i - 1][0]}%` })), { k: "loss", emoji: "📉", label: "Loss", range: "below 0" }];
 
 export async function copyText(text, label = "Copied") {

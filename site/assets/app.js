@@ -1,4 +1,4 @@
-import { sb, $, $$, h, requireSession, clearDataCache, forgetRecent, toast, fmtMoney, fmtPct } from "./common.js";
+import { sb, $, $$, h, requireSession, clearDataCache, forgetRecent, toast, fmtMoney, fmtPct, loadGifts, giftFix } from "./common.js";
 import { makePortfolio, MY_TABS, PLT_TABS } from "./portfolio.js";
 import { renderInventory } from "./inventory.js";
 import { startSortableTables } from "./sortable.js";
@@ -98,8 +98,8 @@ function paintTape() {
   tapeTrack.style.animationDuration = `${Math.max(30, tapeRows.length * 5)}s`;
 }
 async function loadTape() {
-  const { data } = await sb.from("sales").select("artist,profit,roi,sold_at,sold_date,created_at").order("sold_at", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }).limit(25);
-  tapeRows = data || []; paintTape();
+  const { data } = await sb.from("sales").select("artist,profit,roi,sold_at,sold_date,created_at,order_number,quantity,total_cost").order("sold_at", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }).limit(25);
+  const gifts = await loadGifts(); tapeRows = (data || []).map((r) => giftFix(r, gifts)); paintTape();
 }
 loadTape();
 
