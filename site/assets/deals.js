@@ -3,7 +3,7 @@
 //   Signups: presales you have to register for first (artist presale sign-ups, Verified Fan, Seated),
 //            plus the newsletter signup tracker.
 //   Deals: discounts, promo codes, BOGO, free tickets, with the Ticketmaster/AXS/SeatGeek page to use them on.
-import { sb, h, fetchAll, fmtInt, fmtDate, fmtMoney, toast, niceError, todayISO } from "./common.js";
+import { sb, h, fetchAll, fmtInt, fmtDate, fmtMoney, toast, niceError, todayISO, loadDealChecks, dealSeen } from "./common.js";
 import { arrange } from "./layout.js";
 import { renderTmDeals } from "./tmdeals.js";
 import { renderMovers } from "./movers.js";
@@ -49,6 +49,7 @@ export const renderSignups = (root, args = []) => renderInbox(root, "signups", a
 
 async function renderInbox(root, mode, focusId) {
   const prioP = sb.from("deal_priority").select("id,score,top_artist,my_n,my_profit,my_roi,plt_n,p7_n,charts,best_rank,listeners").then((r) => r.data || []).catch(() => []);
+  const checksP = mode === "deals" ? loadDealChecks() : new Map();
   const [emails, sources, sales, inv, plt] = await Promise.all([
     fetchAll("deal_emails", "id,gmail_id,received_at,sender_name,sender_email,subject,kind,artists,codes,starts_at,ends_at,link,summary,pinned,done,discount,event_name,venue,city,event_dates,buy_link,buy_site,buy_note", "received_at").catch(() => []),
     fetchAll("deal_sources", "id,name,url,category,status,email_used,note,signed_up_at", "name").catch(() => []),
@@ -56,6 +57,7 @@ async function renderInbox(root, mode, focusId) {
     fetchAll("inventory_outlook", "artist,discord_artist,venue,event_date,section,row_name,remaining_qty,cost_per", "event_date").catch(() => []),
     fetchAll("plt_sales_clean", "artist,venue,city,event_date,section,row_name,quantity,total_sale,total_cost,profit,cost_per,sold_per,sold_date,is_repost", "artist").then((r) => r.filter((x) => !x.is_repost)).catch(() => []),
   ]);
+  const checks = await checksP, checkOf = (e) => checks.get(String(e.id));
   const today = todayISO(), sold = new Map(), held = new Map();
   sales.forEach((r) => { const k = lc(r.artist); if (k) sold.set(k, (sold.get(k) || 0) + 1); });
   inv.forEach((p) => { if (p.remaining_qty > 0 && p.event_date >= today) [p.discord_artist, p.artist].forEach((n) => { const k = lc(n); if (k) held.set(k, (held.get(k) || 0) + p.remaining_qty); }); });
@@ -180,7 +182,7 @@ async function renderInbox(root, mode, focusId) {
   async function setFlag(e, field, value) {
     const { error } = await sb.from("deal_emails").update({ [field]: value }).eq("id", e.id);
     if (error) return toast(niceError(error), "error");
-    e[field] = value; paintFocus(); mode === "deals" ? (paintDeals(), paintCash()) : mode === "signups" ? paintSignups() : paint();
+    e[field] = value; dispatchEvent(new Event("hub-changed")); paintFocus(); mode === "deals" ? (paintDeals(), paintCash()) : mode === "signups" ? paintSignups() : paint();
   }
   const copy = (code) => h("button", { type: "button", class: "code", title: "Copy code", onclick: async () => { try { await navigator.clipboard.writeText(code); toast(`Copied ${code}`, "ok"); } catch { toast("Couldn't copy. Select the code instead.", "error"); } } }, code);
 
@@ -210,7 +212,7 @@ async function renderInbox(root, mode, focusId) {
   const focusBox = h("div", { class: "focus-box" });
   function paintFocus() {
     if (!focusId) return;
-    const e = emails.find((x) => x.id === focusId), what = mode === "deals" ? "deal" : e?.kind === "onsale" ? "on sale" : mode === "signups" ? "sign-up" : "presale";
+    const e = emails.find((x) => String(x.id) === String(focusId)), what = mode === "deals" ? "deal" : e?.kind === "onsale" ? "on sale" : mode === "signups" ? "sign-up" : "presale";
     focusBox.replaceChildren(h("div", { class: "focus-head" }, h("b", { text: e ? `The ${what} you opened` : "That one is no longer in your list" }), h("button", { type: "button", class: "small ghost", text: "Close", onclick: () => { focusId = null; focusBox.replaceChildren(); } })), e ? (mode === "deals" ? dealCard(e) : item(e)) : "");
   }
   const showFocus = () => { paintFocus(); if (focusId) window.scrollTo(0, 0); };
@@ -280,6 +282,7 @@ async function renderInbox(root, mode, focusId) {
         bigBadge(e),
         h("div", { class: "offer-title" }, h("b", { text: title })),
         h("div", { class: "muted small", text: [where, e.event_dates].filter(Boolean).join(" · ") || e.sender_name || "" }),
+        checkLine(e),
         e.summary ? h("div", { class: "small", text: e.summary }) : "",
         e.buy_note ? h("div", { class: "small meh", text: e.buy_note }) : "",
         history(e),
@@ -289,11 +292,27 @@ async function renderInbox(root, mode, focusId) {
           : h("a", { class: "btn small", href: `https://www.ticketmaster.com/search?q=${encodeURIComponent([title, e.city].filter(Boolean).join(" "))}`, target: "_blank", rel: "noopener noreferrer", title: "No event page found yet, so this searches Ticketmaster", text: "Search Ticketmaster ↗" }),
         isCash(e) ? "" : vividBtn(null, e.artists?.length === 1 ? e.artists[0] : title), // several acts in one email: search the event name
         ok(e.link) ? h("a", { class: "btn small ghost", href: e.link, target: "_blank", rel: "noopener noreferrer", title: "The offer link from the email", text: "Offer ↗" }) : "",
+        isCash(e) ? "" : h("button", { type: "button", class: "small ghost", title: "The deal is gone: take it off Today and Active", text: checkOf(e)?.status === "gone" ? "It's back" : "Not available", onclick: () => setGone(e) }),
         h("a", { class: "btn small ghost", href: `https://mail.google.com/mail/?authuser=${encodeURIComponent(MAILBOX)}#all/${encodeURIComponent(e.gmail_id)}`, target: "_blank", rel: "noopener noreferrer", text: "Email" }),
         h("button", { type: "button", class: "star", "aria-pressed": String(e.pinned), "aria-label": e.pinned ? "Unpin" : "Pin", text: e.pinned ? "★" : "☆", onclick: () => setFlag(e, "pinned", !e.pinned) }),
         h("button", { type: "button", class: "small ghost", text: e.done ? "Undo" : "Done", onclick: () => setFlag(e, "done", !e.done) })));
   }
   const dealBox = h("div");
+  function checkLine(e) {
+    const c = checkOf(e), at = c && when.format(new Date(c.checked_at));
+    if (isCash(e)) return "";
+    if (c?.status === "gone") return h("div", { class: "dc dc-gone", text: `✕ Not available${c.by_user ? " (you marked this)" : ""}${c.note ? `: ${c.note}` : ""}` });
+    if (dealSeen(c)) return h("div", { class: "dc dc-live" }, h("b", { text: "✓ Seen on Ticketmaster" }), ` ${at}. ${c.note || ""}`);
+    return h("div", { class: "dc dc-unsure", text: c ? `Not confirmed (looked ${at}). ${c.note || ""}` : "Not confirmed. Only the email says it's running, so it may be sold out." });
+  }
+  async function setGone(e) {
+    const undo = checkOf(e)?.status === "gone", row = { email_id: e.id, status: "gone", note: null, by_user: true, checked_at: new Date().toISOString() };
+    const { error } = undo ? await sb.from("deal_checks").delete().eq("email_id", e.id) : await sb.from("deal_checks").upsert(row, { onConflict: "owner_id,email_id" });
+    if (error) return toast(niceError(error), "error");
+    undo ? checks.delete(String(e.id)) : checks.set(String(e.id), row);
+    if (!undo) { toast("Taken off your deals and Today", "ok"); if (String(focusId) === String(e.id)) { focusId = null; focusBox.replaceChildren(); } }
+    dispatchEvent(new Event("hub-changed")); paintFocus(); paintDeals();
+  }
   // ---------- Concert Cash (credit codes that work like gift cards) ----------
   const isCash = (e) => /concert\s*cash/i.test(`${e.discount || ""} ${e.event_name || ""}`);
   const cashBox = h("div");
@@ -325,6 +344,7 @@ async function renderInbox(root, mode, focusId) {
     return best;
   }
   function passed(e, now) {
+    if (checkOf(e)?.status === "gone") return true;
     if (e.ends_at) return Date.parse(e.ends_at) <= now;
     const last = lastShow(e);
     if (last) return last.getTime() < now;

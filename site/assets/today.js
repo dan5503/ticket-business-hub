@@ -1,5 +1,5 @@
 // Today: one screen of what needs you now. Every card links to its full page.
-import { sb, h, fetchAll, roiTier, ROI_TIERS, fmtMoney, fmtInt, fmtDate, todayISO, loadOrders, seatInfo, loadGifts, giftFix, emailLink } from "./common.js";
+import { sb, h, fetchAll, roiTier, ROI_TIERS, fmtMoney, fmtInt, fmtDate, todayISO, loadOrders, seatInfo, loadGifts, giftFix, emailLink, loadDealChecks, dealSeen } from "./common.js";
 import { loadPrefs, arrange } from "./layout.js";
 import { buyScore } from "./learning.js";
 import { loadMarket, marketSlot } from "./market.js";
@@ -58,7 +58,7 @@ export async function renderToday(root) {
   const ids = upcoming.map((e) => e.id);
   const prio = ids.length ? new Map(((await sb.from("deal_priority").select("id,score,plt_n").in("id", ids)).data || []).map((p) => [p.id, p])) : new Map();
   const scores = new Map([...prio].map(([k, v]) => [k, v.score]));
-  const [bought, orderMail] = await boughtP;
+  const [bought, orderMail] = await boughtP, checks = await loadDealChecks(), checkOf = (e) => checks.get(String(e.id));
 
   // ---------- money ----------
   const dayOf = (r) => (r.sold_at ? nyDay.format(new Date(r.sold_at)) : r.sold_date || nyDay.format(new Date(r.created_at)));
@@ -133,7 +133,7 @@ export async function renderToday(root) {
   }
 
   // ---------- needs you now: hub problems, orders not on the sheet, big presales (the old morning digest email) ----------
-  const [health, bigs] = await Promise.all([healthP, bigP]);
+  const [health, bigs] = (await Promise.all([healthP, bigP])).map((l, i) => (i ? l.filter((e) => e.kind !== "deal" || dealSeen(checkOf(e))) : l));
   if (orders.length || health.length || bigs.length) {
     const item = (o) => h("li", {},
       h("a", { href: "#inventory" }, h("b", { text: o.status === "missing" ? "Not on your orders sheet" : "Doesn't match your sheet" }), ` · ${o.event_name || "Order"} · `, h("span", { class: "num", text: o.order_number || "" })),
@@ -162,22 +162,26 @@ export async function renderToday(root) {
   };
   const verdict = (st) => !st ? null : st.n < 3 ? { t: "Little history", c: "" } : (st.s >= 60 && (st.roi ?? 0) >= 0.15) ? { t: "Go", c: "good" } : ((st.roi ?? 0) < 0.05 || st.s < 45) ? { t: "Careful", c: "bad" } : { t: "OK", c: "warn" };
 
-  const dl = upcoming.map((e) => ({ ...e, score: scores.get(e.id) || 0, at: e.kind === "deal" ? e.ends_at : e.starts_at }))
+  // a deal is only listed here if its tickets were really seen in the last day and a half; the rest stay on the Deals page
+  const hidden = upcoming.filter((e) => e.kind === "deal" && !dealSeen(checkOf(e)) && checkOf(e)?.status !== "gone").length;
+  const dl = upcoming.filter((e) => e.kind !== "deal" || dealSeen(checkOf(e))).map((e) => ({ ...e, score: scores.get(e.id) || 0, at: e.kind === "deal" ? e.ends_at : e.starts_at }))
     .sort((a, b) => (b.score >= 75) - (a.score >= 75) || Date.parse(a.at) - Date.parse(b.at)).slice(0, 8);
   const VERB = { signup: "Sign-up closes", presale: "Presale", onsale: "On sale", deal: "Deal ends" };
-  blocks.push(card("Deadlines · next 48 hours", "#presales", dl.length ? h("ul", { class: "today-list" }, dl.map((e) => {
+  blocks.push(card("Deadlines · next 48 hours", "#presales", h("div", {}, dl.length ? h("ul", { class: "today-list" }, dl.map((e) => {
     const u = until(e.at);
     return h("li", {}, h("a", { href: emailLink(e) },
       e.score >= 75 ? h("span", { class: "pill bad", text: "🔥 Big" }) : e.score >= 50 ? h("span", { class: "pill warn", text: "Worth a look" }) : "",
       " ", h("b", { text: (e.artists || [])[0] || e.event_name || e.subject }), ` · ${VERB[e.kind] || e.kind}${e.discount ? ` (${e.discount})` : ""} `,
       h("span", { class: u.c, text: u.t })),
+      e.kind === "deal" ? h("span", { class: "sub up", text: `✓ ${checkOf(e).note || "Seen on Ticketmaster"}` }) : "",
       h("span", { class: "sub" }, when(e.at), (() => {
         const st = histFor(e.artists), v = verdict(st), pn = prio.get(e.id)?.plt_n || 0;
         if (!st) return h("span", { class: "dl-verdict" }, h("span", { class: "pill", text: "No history" }), pn ? ` PLT sold ${fmtInt(pn)}` : "");
         return h("span", { class: "dl-verdict", title: `Buy score ${st.s}/100 from your past sales of this artist` },
           h("span", { class: `pill ${v.c}`, text: v.t }), ` you sold ${fmtInt(st.n)} · ${st.roi == null ? "—" : `${st.roi >= 0 ? "+" : ""}${Math.round(st.roi * 100)}%`} ROI · ${sm(st.ppt)}/tix · score ${st.s}`);
       })()));
-  })) : h("p", { class: "muted", text: "Nothing starting or closing in the next 48 hours." })));
+  })) : h("p", { class: "muted", text: "Nothing starting or closing in the next 48 hours." }),
+    hidden ? h("p", { class: "small mt" }, h("a", { href: "#deals/email" }, `${fmtInt(hidden)} more email deal${hidden === 1 ? "" : "s"} ending soon, not confirmed ›`)) : "")));
 
   // ---------- bought today ----------
   const byArtist = [...bought.reduce((m, b) => { const k = b.artist || "Unknown"; const g = m.get(k) || { artist: k, orders: 0, tix: 0, spent: 0, sites: new Set(), dates: new Set() };

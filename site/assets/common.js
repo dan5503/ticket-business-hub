@@ -269,6 +269,9 @@ export function roiTier(roi) {
   const t = TIERS.find(([min]) => roi >= min);
   return { k: t[1], emoji: t[2], label: t[3] };
 }
+// was the deal's offer really seen? Ticketmaster's seat map is checked each morning; "gone" can also be the user's own call
+export const loadDealChecks = () => sb.from("deal_checks").select("email_id,status,note,by_user,checked_at").then((r) => new Map((r.data || []).map((c) => [String(c.email_id), c])), () => new Map());
+export const dealSeen = (c) => c?.status === "live" && Date.now() - Date.parse(c.checked_at) < 36 * 3600000;
 // opens the page an email landed on, with that exact email at the top
 export const emailLink = (e) => (e.kind === "deal" ? "#deals/email/" : e.kind === "signup" ? "#signups/item/" : "#presales/item/") + e.id;
 /* ---------- orders bought with a free gift card: counted at the regular ticket price, with the real numbers kept in r.real and the extra in r.gift ---------- */

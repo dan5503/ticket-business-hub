@@ -235,6 +235,7 @@ function announce(r) {
 
 /* ---------- live feed ---------- */
 const live = $("#live");
+addEventListener("hub-changed", () => markPagesOld()); // something was marked done or gone: kept pages reload next time
 sb.channel("sales-live")
   .on("postgres_changes", { event: "INSERT", schema: "public", table: "sales" }, (p) => {
     const r = p.new || {};
