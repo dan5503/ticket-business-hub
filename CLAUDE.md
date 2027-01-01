@@ -13,3 +13,4 @@ More than one Claude chat edits this repo, and every push to `site/` publishes t
 - Migrations: number them after the highest file in `supabase/migrations` after pulling, and apply them before pushing the page that needs them. The page must still work if it goes live late.
 - A new module in `site/assets` needs a `modulepreload` line in `site/app.html`.
 - This repo is public: no keys, passwords, sales numbers or meeting notes in it. Private content goes in Supabase.
+- Resale prices are always the seller's price, before buyer fees. TicketMetric's StubHub get-in is already before fees; its SeatGeek price is not, so use DataIQ's `sg_get_in` or `private.sg_base()`. Never multiply StubHub by 0.78 again. Costs on Ticketmaster stay with fees, because that is what he pays.

@@ -102,7 +102,7 @@ export function marketBlock(s, date, extra) {
     h("div", { class: "mt-boxes" },
       box("Sold this week", [q && ["DataIQ", fmtInt(num(q.s7) || 0)], t && ["TicketMetric", fmtInt(num(t.s7) || 0)]]),
       box("Average sale price", [q?.avg && ["DataIQ", fmtMoney(q.avg)], t?.avg && ["TicketMetric", fmtMoney(t.avg)]]),
-      box("Cheapest listed now", [v?.b && ["Vivid", fmtMoney(Math.round(v.b)), vividOld(v) ? "warnc" : "", `before fees, ${ago(v.at)}`], t?.shg && ["StubHub", fmtMoney(t.shg)], q?.sgg ? ["SeatGeek", fmtMoney(q.sgg)] : t?.sgg && ["SeatGeek", fmtMoney(t.sgg), "", "with fees"]]),
+      box("Cheapest listed now", [v?.b && ["Vivid", fmtMoney(Math.round(v.b)), vividOld(v) ? "warnc" : "", `before fees, ${ago(v.at)}`], t?.shg && ["StubHub", fmtMoney(t.shg), "", "before fees"], q?.sgg ? ["SeatGeek", fmtMoney(q.sgg), "", "before fees"] : t?.sgg && ["SeatGeek", `~${fmtMoney(Math.round(t.sgg))}`, "", "before fees"]]),
       box("Right now", [day != null && ["sold today", fmtInt(day)], chg && [`price ${chg > 0 ? "up" : "down"} since yesterday`, `${Math.abs(chg)}%`, chg > 0 ? "up" : "down"], listed && ["listed", fmtInt(listed)]])),
     h("div", { class: "mt-foot" }, s.at ? h("small", { class: "muted", text: `Checked ${ago(s.at)}` }) : "", extra || ""));
 }
@@ -110,8 +110,8 @@ export const savedShow = (what) => hitFor(itemOf(what)); // the hub's saved mark
 export function marketLine(s, when) {
   const p = pace(s), q = s.iq, t = s.tm;
   return h("div", { class: "mk-line" }, s.vv?.b ? h("span", {}, h("b", { text: "Vivid get-in " }), vividPrice(s.vv)) : null, p ? h("span", { class: `pill ${p[0]}`, text: p[1] }) : null,
-    q ? h("span", {}, h("b", { text: "DataIQ " }), bits([q.avg ? `avg ${fmtMoney(q.avg)}` : "", `${fmtInt(q.s7 || 0)} sold this week`, q.sgg ? `SeatGeek from ${fmtMoney(q.sgg)}` : ""])) : null,
-    t ? h("span", {}, h("b", { text: "TicketMetric " }), bits([t.avg ? `avg ${fmtMoney(t.avg)}` : "", `${fmtInt(t.s7 || 0)} sold this week`, `${fmtInt((num(t.shl) || 0) + (num(t.sgl) || 0))} listed`, t.shg ? `StubHub from ${fmtMoney(t.shg)}` : ""])) : null,
+    q ? h("span", {}, h("b", { text: "DataIQ " }), bits([q.avg ? `avg ${fmtMoney(q.avg)}` : "", `${fmtInt(q.s7 || 0)} sold this week`, q.sgg ? `SeatGeek from ${fmtMoney(q.sgg)} before fees` : ""])) : null,
+    t ? h("span", {}, h("b", { text: "TicketMetric " }), bits([t.avg ? `avg ${fmtMoney(t.avg)}` : "", `${fmtInt(t.s7 || 0)} sold this week`, `${fmtInt((num(t.shl) || 0) + (num(t.sgl) || 0))} listed`, t.shg ? `StubHub from ${fmtMoney(t.shg)} before fees` : ""])) : null,
     when ? h("span", { class: "muted", text: `checked ${ago(when)}` }) : null);
 }
 

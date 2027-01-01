@@ -40,7 +40,7 @@ export async function renderSeats(box) {
   const line = (g) => h("div", { class: "vs-line" }, h("b", { class: "vs-price", text: fmtMoney(g.a) }), h("span", { class: "vs-secs" }, g.secs.map((l) => h("span", { class: "vs-sec" }, `${/^(\d|[A-Z]?\d+$)/.test(l.s) ? "Sec " : ""}${l.s}`, h("b", { text: ` ×${fmtInt(l.n)}` })))));
   function card(r) {
     const all = groups(r, "all"), m = markOf(r), gap = Math.round(gapOf(r) * 100), lose = losing([mine[r.tm_id]]), old = hrs(r.seats_at) > 26;
-    const prices = [["StubHub about", r.sh], ["SeatGeek about", r.sg], ["Ticketmaster resale", r.tmr], ["Vivid", r.vv?.b]].filter(([, v]) => v);
+    const prices = [["StubHub", r.sh], ["SeatGeek", r.sg], ["Ticketmaster resale", r.tmr], ["Vivid", r.vv?.b]].filter(([, v]) => v);
     return h("article", { class: `vs-card ${m !== "open" ? `is-${m}` : ""} ${lose ? "is-losing" : ""}` },
       h("header", {}, h("div", {}, h("h3", { text: r.name }), h("p", { class: "muted", text: `${fmtDate(r.d)} · ${String(r.venue).replace(/\s+-\s+Complex$/i, "")}, ${r.city}, ${r.state}` })), h("span", { class: "tl-marks" }, Object.entries(MARK).map(([k, [t, c, l]]) => h("button", { type: "button", class: `tl-m ${m === k ? `on ${c}` : ""}`, title: l, "aria-label": `${l}: ${r.name}`, "aria-pressed": String(m === k), onclick: () => setMark(r, k) }, t)))),
       h("section", {}, h("h4", {}, "Cheaper than every resale ticket", gapText(r, gap)), all.map(line)),

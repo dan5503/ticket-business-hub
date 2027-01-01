@@ -3,7 +3,6 @@ import { makePortfolio, MY_TABS, PLT_TABS } from "./portfolio.js";
 import { renderInventory } from "./inventory.js";
 import { startSortableTables } from "./sortable.js";
 import { renderDiscord } from "./discord.js";
-import { renderLinks } from "./links.js";
 import { renderSpotify } from "./spotify.js";
 import { renderLearning } from "./learning.js";
 import { renderGoals } from "./goals.js";
@@ -31,7 +30,7 @@ const GROUPS = [
   ["research", "Research", "📈", [["learning", "Learning Center", "learning"], ["spotify", "Social & Charts", "spotify"]]],
   ["market", "Market", "📊", [["dataiq", "DataIQ", "dataiq"], ["shows", "Shows On Sale", "shows"], ["lookup", "Event Lookup", "lookup"], ["sheet", "Presale Sheet", "sheet"], ["calls", "Presale Calls", "calls"], ["metrics", "Ticket Metrics", "metrics"]]],
 ];
-const TOOLS = { discord: "Discord sales sync", links: "My Sites", search: "Search" };
+const TOOLS = { discord: "Discord sales sync", search: "Search" };
 const groupOf = (key) => GROUPS.find(([, , , pages]) => pages.some(([, , k]) => k === key));
 const lastIn = (() => { try { return JSON.parse(localStorage.getItem("hub-last-page") || "{}"); } catch { return {}; } })();
 const dots = {};
@@ -265,7 +264,7 @@ const plt = makePortfolio({ base: "plt", table: "plt_sales_clean", tabs: PLT_TAB
   emptyText: "Open #plt-sales on discord.com in Chrome, click the ALLPWST Discord Data extension and choose “Sync All History”. Company sales will appear here, separate from yours." });
 
 /* ---------- routing ---------- */
-const views = { notes: renderNotes, goals: renderGoals, playbook: renderPlaybook, search: renderSearch, today: renderToday, codes: renderCodes, logins: renderVault, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, drops: renderDrops, discord: renderDiscord, links: renderLinks, dataiq: renderDataiq, shows: renderShows, lookup: renderLookup, sheet: renderSheet, calls: renderCalls, metrics: renderMetrics, market: renderLookup };
+const views = { notes: renderNotes, goals: renderGoals, playbook: renderPlaybook, search: renderSearch, today: renderToday, codes: renderCodes, logins: renderVault, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, drops: renderDrops, discord: renderDiscord, dataiq: renderDataiq, shows: renderShows, lookup: renderLookup, sheet: renderSheet, calls: renderCalls, metrics: renderMetrics, market: renderLookup };
 // The hub stays open for days, so it looks for a newer version every 10 minutes and when you come back to it.
 // It switches over the next time you change pages or return to the tab, never while you're typing.
 let update = null;
