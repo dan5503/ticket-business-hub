@@ -1309,3 +1309,7 @@ li.todo.done { color: var(--muted); text-decoration: line-through; } li.todo.don
 /* the item you clicked on Today, an alert or Search */
 .focus-box:not(:empty) { margin: 0 0 16px; padding: 12px 14px; border: 2px solid #ffc24d; border-radius: 12px; background: var(--panel); } .focus-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; color: #ffc24d; font-size: 16px; }
 .dc { font-size: 14.5px; } .dc-live { color: #2bd68f; } .dc-unsure { color: #ffc24d; } .dc-gone { color: #ff8b9b; }
+.dw { margin-top: 26px; } .dw h3 { margin: 0 0 4px; font-size: 19px; } .dw h4 { margin: 16px 0 6px; font-size: 15px; } .dw-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.dw-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); } .dw-row:first-child { border-top: 0; } .dw-row.is-watch { box-shadow: inset 4px 0 #ffc83d; }
+.dw-row > div { min-width: 0; } .dw-row b { font-size: 15.5px; } .dw-row small { display: block; font-size: 13.5px; color: var(--text-2); } .dw-no { color: #ffc24d; }
+@media (max-width: 760px) { .dw-row { grid-template-columns: minmax(0, 1fr) auto; } .dw-show, .dw-drop, .dw-res { grid-column: 1; } .dw-row .tl-marks { grid-column: 2; grid-row: 1 / span 3; } }
