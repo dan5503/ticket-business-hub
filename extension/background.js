@@ -507,19 +507,23 @@ async function dpAsk(paths) {
       }
       return out;
     } });
-    return (res && res.result) || [];
+    const out = (res && res.result) || [];
+    dpNoSign = out.some((x) => x.err === 'signin') ? Date.now() : 0;
+    return out;
   } finally { if (tab.ours) chrome.tabs.remove(tab.id).catch(() => {}); }
 }
 const dpWhy = (r) => (!r ? 'no answer' : r.err === 'signin' ? 'DataPLT needs you to sign in' : r.err || 'answered ' + r.s);
 const dpNo = (rs) => rs.some((r) => r && (r.s === 403 || r.s === 429));
 const qs = (o) => { const u = new URLSearchParams(); for (const [k, v] of Object.entries(o)) { if (v == null || v === '') continue; if (Array.isArray(v)) v.forEach((x) => u.append(k, x)); else u.append(k, v); } return u.toString(); };
 
-let marketBusy = false, dpBusy = false;
+let marketBusy = false, dpBusy = false, dpNoSign = 0;
 async function marketRun() {
   if (marketBusy || dpBusy) return;
   marketBusy = true;
   try {
-    const job = !lcErrs && lcOkAt ? await rpc('market_take_with_key', {}) : null; // only while Lion Checker is signed in and answering
+    const lcUp = !lcErrs && lcOkAt > 0;
+    // Lion Checker answers artist lookups. When it's down they go to DataPLT instead, and if that is signed out too, try again in 30 minutes.
+    const job = lcUp || Date.now() - dpNoSign > 30 * 60000 ? await rpc('market_take_with_key', {}) : null;
     if (job && job.id) {
       const p = job.params || {}, errs = []; let iq = null, tm = null, extra = null, pause = null;
       if (job.kind === 'dataiq') {
@@ -543,7 +547,13 @@ async function marketRun() {
             return list.slice(0, 100).map(slim);
           } catch (e) { errs.push(name + ': ' + e.message); return null; }
         };
-        iq = await ask('dataiq', slimIq); tm = await ask('ticketmetric', slimTm);
+        if (lcUp) { iq = await ask('dataiq', slimIq); tm = await ask('ticketmetric', slimTm); }
+        else {
+          const r = await dpAsk(['/api/events?' + qs({ event_name: job.q, venue_name: p.venue, exclude_parking: true, limit: 100, offset: 0, sort_field: 'sales_qty_3_day', sort_direction: 'desc' }), '/api/ticketmetric/events?' + qs({ search: job.q, venue_search: p.venue, exclude_parking: true, sort: 'combined_sold_7d_total_sold', direction: 'desc', limit: 100, offset: 0 })]);
+          if (Array.isArray(r[0]?.j?.results)) iq = r[0].j.results.slice(0, 100).map(slimIq); else errs.push('DataIQ: ' + dpWhy(r[0]));
+          if (Array.isArray(r[1]?.j?.rows)) tm = r[1].j.rows.slice(0, 100).map(slimTm); else errs.push('TicketMetric: ' + dpWhy(r[1]));
+          if (dpNo(r)) pause = 'all';
+        }
       }
       await rpc('market_save2_with_key', { p_id: job.id, p_dataiq: iq, p_ticketmetric: tm, p_extra: extra, p_error: errs.join('; ') || null, p_pause: pause });
     }
@@ -637,7 +647,8 @@ async function keepDiscord() {
     }
     await chrome.storage.local.set({ dcOk });
     if (dead.length && Date.now() - dcReload > 10 * 60000) { await chrome.storage.local.set({ dcReload: Date.now() }); for (const id of dead) chrome.tabs.reload(id).catch(() => {}); }
-    if (Date.now() - dcBeat > 5 * 60000) { await rpc('ext_beat_with_key', { p_state: { v: chrome.runtime.getManifest().version, state, ok: dcOk } }); await chrome.storage.local.set({ dcBeat: Date.now() }); }
+    if (Date.now() - dcBeat > 5 * 60000) { const { lcStatus: lc } = await chrome.storage.local.get('lcStatus');
+      await rpc('ext_beat_with_key', { p_state: { v: chrome.runtime.getManifest().version, state, ok: dcOk, lc: lc ? { ok: Boolean(lc.ok) || Date.now() - lcOkAt < 120000, at: lc.at, error: lc.error || null } : null } }); await chrome.storage.local.set({ dcBeat: Date.now() }); }
   } catch (e) {}
 }
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') keepDiscord(); });

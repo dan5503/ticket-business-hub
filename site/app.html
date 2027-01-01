@@ -18,6 +18,7 @@
   <link rel="preload" href="assets/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/style.css">
   <link rel="preconnect" href="https://jhbhkjomjjbldlofuigt.supabase.co" crossorigin>
+  <link rel="modulepreload" href="assets/connections.js">
   <link rel="modulepreload" href="assets/app.js">
   <link rel="modulepreload" href="assets/charts.js">
   <link rel="modulepreload" href="assets/codes.js">
@@ -69,6 +70,7 @@
       <div class="gear-wrap">
         <button type="button" class="ghost gear" id="gear" aria-label="More" aria-expanded="false">⚙</button>
         <div class="gear-menu hidden" id="gear-menu" role="menu">
+          <a href="#connections" role="menuitem">Connections <b class="cx-count" id="cx-count"></b></a>
           <a href="#discord" role="menuitem">Discord sales sync</a>
           <button type="button" class="ghost" id="signout" role="menuitem">Log out</button>
         </div>

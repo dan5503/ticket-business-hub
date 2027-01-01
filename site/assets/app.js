@@ -12,6 +12,7 @@ import { startPush, pushLine, pushOn } from "./push.js";
 import { renderDeals, renderPresales, renderSignups } from "./deals.js";
 import { renderDrops } from "./drops.js";
 import { renderCodes, loadQuickCodes, netClass, mountCardButton } from "./codes.js";
+import { renderConnections, loadConnections } from "./connections.js";
 import { renderVault } from "./vault.js";
 import { renderToday } from "./today.js";
 import { renderSearch } from "./search.js";
@@ -30,7 +31,7 @@ const GROUPS = [
   ["research", "Research", "📈", [["learning", "Learning Center", "learning"], ["spotify", "Social & Charts", "spotify"]]],
   ["market", "Market", "📊", [["dataiq", "DataIQ", "dataiq"], ["shows", "Shows On Sale", "shows"], ["lookup", "Event Lookup", "lookup"], ["sheet", "Presale Sheet", "sheet"], ["calls", "Presale Calls", "calls"], ["metrics", "Ticket Metrics", "metrics"]]],
 ];
-const TOOLS = { discord: "Discord sales sync", search: "Search" };
+const TOOLS = { connections: "Connections", discord: "Discord sales sync", search: "Search" };
 const groupOf = (key) => GROUPS.find(([, , , pages]) => pages.some(([, , k]) => k === key));
 const lastIn = (() => { try { return JSON.parse(localStorage.getItem("hub-last-page") || "{}"); } catch { return {}; } })();
 const dots = {};
@@ -163,6 +164,9 @@ async function loadFeed() {
   if (down.length) feedBar.replaceChildren(h("b", { text: "⚠ New sales aren't coming in" }), h("span", { text: `Open ${down.join(" and ")} on discord.com in Chrome and switch Live on in the ALLPWST panel. Missed sales are picked up on their own.` }));
 }
 loadFeed(); setInterval(loadFeed, 5 * 60000);
+// a red dot on the gear when a connection is down
+async function loadLinks() { const l = await loadConnections().catch(() => null); if (!l) return; const n = l.filter((c) => c.s === "down").length; gear.classList.toggle("has-dot", n > 0); gear.title = n ? "A connection needs a look" : ""; $("#cx-count").textContent = n ? String(n) : ""; }
+setTimeout(loadLinks, 2500); setInterval(loadLinks, 5 * 60000);
 
 function paintBell() {
   const unread = notes.filter((n) => !n.read).length + bigs.length;
@@ -264,7 +268,7 @@ const plt = makePortfolio({ base: "plt", table: "plt_sales_clean", tabs: PLT_TAB
   emptyText: "Open #plt-sales on discord.com in Chrome, click the ALLPWST Discord Data extension and choose “Sync All History”. Company sales will appear here, separate from yours." });
 
 /* ---------- routing ---------- */
-const views = { notes: renderNotes, goals: renderGoals, playbook: renderPlaybook, search: renderSearch, today: renderToday, codes: renderCodes, logins: renderVault, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, drops: renderDrops, discord: renderDiscord, dataiq: renderDataiq, shows: renderShows, lookup: renderLookup, sheet: renderSheet, calls: renderCalls, metrics: renderMetrics, market: renderLookup };
+const views = { connections: renderConnections, notes: renderNotes, goals: renderGoals, playbook: renderPlaybook, search: renderSearch, today: renderToday, codes: renderCodes, logins: renderVault, learning: renderLearning, inventory: renderInventory, spotify: renderSpotify, presales: renderPresales, signups: renderSignups, deals: renderDeals, drops: renderDrops, discord: renderDiscord, dataiq: renderDataiq, shows: renderShows, lookup: renderLookup, sheet: renderSheet, calls: renderCalls, metrics: renderMetrics, market: renderLookup };
 // The hub stays open for days, so it looks for a newer version every 10 minutes and when you come back to it.
 // It switches over the next time you change pages or return to the tab, never while you're typing.
 let update = null;
