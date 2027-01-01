@@ -53,20 +53,20 @@ export async function renderSeats(box) {
   }
   // sold out now: did it drop more yet?
   function dropRow(r) {
-    const k = markOf(r), net = Math.round(n(r.net)), price = n(r.lo) === n(r.hi) ? fmtMoney(r.lo) : `${fmtMoney(r.lo)} to ${fmtMoney(r.hi)}`;
+    const k = markOf(r), net = Math.round(n(r.net)), good = Boolean(r.gq), q = good ? r.gq : r.q, lo = good ? r.glo : r.lo, hi = good ? r.ghi : r.hi, last = good ? r.glast : r.last, price = lo == null ? "price not shown" : `${n(lo) === n(hi) ? fmtMoney(lo) : `${fmtMoney(lo)} to ${fmtMoney(hi)}`} each`;
     return h("li", { class: `dw-row ${k !== "open" ? `is-${k}` : ""}` },
       h("div", { class: "dw-show" }, h("a", { href: r.url || `https://www.ticketmaster.com/event/${r.tm_id}`, target: "_blank", rel: "noopener noreferrer" }, h("b", { text: r.name })), h("small", { class: "muted", text: `${fmtDate(r.d)} · ${r.city}, ${r.state || ""}` })),
-      h("div", { class: "dw-drop" }, r.q ? [h("b", { class: "up", text: `Dropped ${fmtInt(r.q)} seat${r.q === 1 ? "" : "s"}` }), h("small", { text: `${price} each · last ${when(r.last)}, ${ago(r.last)}` })] : [h("b", { class: "dw-no", text: "No drop seen yet" }), h("small", { text: n(r.left_n) ? `${fmtInt(r.left_n)} odd seats left` : "0 left on Ticketmaster" })]),
+      h("div", { class: "dw-drop" }, q ? [h("b", { class: good ? "up" : "", text: `Dropped ${fmtInt(q)} seat${q === 1 ? "" : "s"}` }), h("small", { text: `${price} · last ${when(last)}, ${ago(last)}` })] : [h("b", { class: "dw-no", text: "No drop seen yet" }), h("small", { text: n(r.left_n) ? `${fmtInt(r.left_n)} odd seats left` : "0 left on Ticketmaster" })]),
       h("div", { class: "dw-res" }, h("b", { text: `Resale from ${fmtMoney(net)}` }), h("small", { text: `${fmtInt(r.s7)} sold that week${n(r.rc) ? "" : " · check transfer rules"}` })),
       h("span", { class: "tl-marks" }, ["watch", "pass"].map((v) => h("button", { type: "button", class: `tl-m ${k === v ? `on ${MARK[v][1]}` : ""}`, title: MARK[v][2], "aria-label": `${MARK[v][2]}: ${r.name}`, "aria-pressed": String(k === v), onclick: () => setMark(r, v) }, MARK[v][0]))));
   }
   function dropList() {
-    const l = (dw.rows || []).filter((r) => markOf(r) !== "pass"), yes = l.filter((r) => r.q), no = l.filter((r) => !r.q), off = dw.feed_at && hrs(dw.feed_at) > 3;
+    const l = (dw.rows || []).filter((r) => markOf(r) !== "pass"), yes = l.filter((r) => r.gq), high = l.filter((r) => r.q && !r.gq), no = l.filter((r) => !r.q), off = dw.feed_at && hrs(dw.feed_at) > 3;
     const since = dw.since ? fmtDate(dw.since.slice(0, 10)).replace(/, \d{4}$/, "") : "";
     if (!l.length && !off) return [];
     return [h("h3", { text: "Sold out, could drop more" }), h("p", { class: "muted", text: `Nothing to buy here right now. These shows have 20 or fewer seats left on Ticketmaster and are still selling on resale. Drops are counted by Lion Checker since ${since}.` }),
       off ? h("p", { class: "vs-warn" }, h("b", { text: `Drop tracking stopped ${when(dw.feed_at)} (${ago(dw.feed_at)}). ` }), "Newer drops are missing, and resale prices are from before then. ", h("a", { href: "https://lionchecker.primelioninc.com/feed", target: "_blank", rel: "noopener noreferrer", text: "Sign in to Lion Checker in Chrome ↗" })) : "",
-      yes.length ? [h("h4", { text: `Already dropped below resale · ${yes.length}` }), h("ul", { class: "dw-list" }, yes.map(dropRow))] : "", no.length ? [h("h4", { text: `No drop seen yet · ${no.length}` }), h("ul", { class: "dw-list" }, no.map(dropRow))] : ""].flat().filter(Boolean);
+      yes.length ? [h("h4", { text: `Already dropped below resale · ${yes.length}` }), h("ul", { class: "dw-list" }, yes.map(dropRow))] : "", high.length ? [h("h4", { text: `Dropped, but not cheaper than resale · ${high.length}` }), h("ul", { class: "dw-list" }, high.map(dropRow))] : "", no.length ? [h("h4", { text: `No drop seen yet · ${no.length}` }), h("ul", { class: "dw-list" }, no.map(dropRow))] : ""].flat().filter(Boolean);
   }
   function paint() {
     const good = rows.filter((r) => r.lots.some((l) => l.k)), none = rows.filter((r) => !r.lots.some((l) => l.k)), pick = (k) => (k === "all" ? good : good.filter((r) => markOf(r) === k));
