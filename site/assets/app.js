@@ -165,7 +165,7 @@ async function loadFeed() {
 }
 loadFeed(); setInterval(loadFeed, 5 * 60000);
 // a red dot on the gear when a connection is down
-async function loadLinks() { const l = await loadConnections().catch(() => null); if (!l) return; const n = l.filter((c) => c.s === "down").length; gear.classList.toggle("has-dot", n > 0); gear.title = n ? "A connection needs a look" : ""; $("#cx-count").textContent = n ? String(n) : ""; }
+async function loadLinks() { const l = await loadConnections().catch(() => null); if (!l) return; const n = l.filter((c) => c.s === "down" || (c.s === "paused" && !c.until)).length; gear.classList.toggle("has-dot", n > 0); gear.title = n ? "A connection needs a look" : ""; $("#cx-count").textContent = n ? String(n) : ""; }
 setTimeout(loadLinks, 2500); setInterval(loadLinks, 5 * 60000);
 
 function paintBell() {

@@ -509,6 +509,7 @@ async function dpAsk(paths) {
     } });
     const out = (res && res.result) || [];
     dpNoSign = out.some((x) => x.err === 'signin') ? Date.now() : 0;
+    if (dpNoSign || out.some((x) => x.s === 200)) dpNote(!dpNoSign);
     return out;
   } finally { if (tab.ours) chrome.tabs.remove(tab.id).catch(() => {}); }
 }
@@ -517,6 +518,7 @@ const dpNo = (rs) => rs.some((r) => r && (r.s === 403 || r.s === 429));
 const qs = (o) => { const u = new URLSearchParams(); for (const [k, v] of Object.entries(o)) { if (v == null || v === '') continue; if (Array.isArray(v)) v.forEach((x) => u.append(k, x)); else u.append(k, v); } return u.toString(); };
 
 let marketBusy = false, dpBusy = false, dpNoSign = 0;
+const dpNote = (ok) => chrome.storage.local.set({ dpStatus: { ok, at: Date.now() } }).catch(() => {}); // shown on the hub's Connections page
 async function marketRun() {
   if (marketBusy || dpBusy) return;
   marketBusy = true;
@@ -569,7 +571,7 @@ const dpShows = (rows) => (rows || []).map((r) => ({ key: [r.ticket_url || r.eve
 const dpSignedIn = async (id) => { try { const [r] = await chrome.scripting.executeScript({ target: { tabId: id }, world: 'MAIN', func: () => { try { const s = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((x) => /^sb-.*-auth-token$/.test(x)))); return !!(s && s.access_token && (!s.expires_at || s.expires_at * 1000 > Date.now() + 60000)); } catch (e) { return false; } } }); return !!(r && r.result); } catch (e) { return false; } };
 async function dpReady() {
   const open = (await chrome.tabs.query({ url: DP + '/*' })).filter((t) => !t.discarded).sort((x, y) => (y.lastAccessed || 0) - (x.lastAccessed || 0)); // the tab you used last
-  if (open.length) return dpSignedIn(open[0].id);
+  if (open.length) { const ok = await dpSignedIn(open[0].id); dpNote(ok); return ok; }
   const { dpTry = 0 } = await chrome.storage.local.get('dpTry');
   if (Date.now() - dpTry < 4 * 3600000) return false;
   await chrome.storage.local.set({ dpTry: Date.now() });
@@ -604,6 +606,7 @@ handlers.dpNow = async () => { await dpRun(); return {}; };
 const dpSeenParams = (u) => { const g = (k) => u.searchParams.get(k) || undefined, all = (k) => { const v = u.searchParams.getAll(k); return v.length ? v : undefined; }; return { g, all }; };
 let dpNudge = 0;
 handlers.dpSeen = async ({ url, body }) => {
+  dpNote(true);
   if (Date.now() - dpNudge > 10 * 60000) { dpNudge = Date.now(); setTimeout(() => dpRun(), 8000); } // you're on DataPLT now, so any refresh that's due can run
   const u = new URL(url, DP), { g, all } = dpSeenParams(u), path = u.pathname;
   if (Number(g('offset') || 0) > 0 || g('exchange') || g('event_id') || g('artist_id') || g('adv')) return {}; // only plain first pages
@@ -636,19 +639,35 @@ handlers.prSeen = async ({ path, params, body }) => {
    Every minute: does each open sales tab still answer? If not (extension updated, tab put to sleep), reload that tab,
    at most once every 10 minutes. The hub is told, so it can warn you when sales stop coming in. */
 const SALES_TAB = /danielbehnam-sales|plt-sales/i;
+async function sendBeat(state, ok) {
+  const { lcStatus: lc, dpStatus: dp, dcUrl: url = {} } = await chrome.storage.local.get(['lcStatus', 'dpStatus', 'dcUrl']);
+  await rpc('ext_beat_with_key', { p_state: { v: chrome.runtime.getManifest().version, state, ok, lc: lc ? { ok: Boolean(lc.ok) || Date.now() - lcOkAt < 120000, at: lc.at, error: lc.error || null } : null, dp: dp || null, url } });
+}
+// "Reconnect" or "Check all now" on the hub's Connections page: look at each sign-in right away instead of at the next turn
+let siteCheckAt = 0;
+handlers.siteCheck = async () => {
+  if (Date.now() - siteCheckAt < 8000) return {};
+  siteCheckAt = Date.now();
+  const r = await fetch(LC + '/api/state?include=restocks', { credentials: 'include', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(15000) }).catch(() => null);
+  if (r) { await chrome.storage.local.set({ lcStatus: { ok: r.ok, at: Date.now(), error: r.ok ? null : 'signin' } }); if (r.ok && lcErrs) { lcErrs = 0; lcBeat = 0; lcLoop(); } }
+  const tab = (await chrome.tabs.query({ url: DP + '/*' })).filter((t) => !t.discarded).sort((x, y) => (y.lastAccessed || 0) - (x.lastAccessed || 0))[0];
+  if (tab) await dpNote(await dpSignedIn(tab.id));
+  await sheetSync().catch(() => {});
+  await chrome.storage.local.set({ dcBeat: 0 }); await keepDiscord();
+  return {};
+};
 async function keepDiscord() {
   try {
-    const { dcOk = {}, dcReload = 0, dcBeat = 0 } = await chrome.storage.local.get(['dcOk', 'dcReload', 'dcBeat']);
+    const { dcOk = {}, dcUrl = {}, dcReload = 0, dcBeat = 0 } = await chrome.storage.local.get(['dcOk', 'dcUrl', 'dcReload', 'dcBeat']);
     const tabs = (await chrome.tabs.query({ url: 'https://discord.com/channels/*' })).filter((t) => SALES_TAB.test(t.title || '')), state = {}, dead = [];
     for (const t of tabs) {
       if (t.autoDiscardable) chrome.tabs.update(t.id, { autoDiscardable: false }).catch(() => {});
       let a = null; if (!t.discarded) a = await Promise.race([chrome.tabs.sendMessage(t.id, { type: 'ping' }).catch(() => null), wait(4000).then(() => null)]);
-      if (a && a.book) { state[a.book] = a.auto ? 'live' : state[a.book] || 'off'; if (a.auto) dcOk[a.book] = Date.now(); } else if (!a) dead.push(t.id);
+      if (a && a.book) { state[a.book] = a.auto ? 'live' : state[a.book] || 'off'; if (a.auto) dcOk[a.book] = Date.now(); dcUrl[a.book] = String(t.url).split('?')[0]; } else if (!a) dead.push(t.id);
     }
-    await chrome.storage.local.set({ dcOk });
+    await chrome.storage.local.set({ dcOk, dcUrl });
     if (dead.length && Date.now() - dcReload > 10 * 60000) { await chrome.storage.local.set({ dcReload: Date.now() }); for (const id of dead) chrome.tabs.reload(id).catch(() => {}); }
-    if (Date.now() - dcBeat > 5 * 60000) { const { lcStatus: lc } = await chrome.storage.local.get('lcStatus');
-      await rpc('ext_beat_with_key', { p_state: { v: chrome.runtime.getManifest().version, state, ok: dcOk, lc: lc ? { ok: Boolean(lc.ok) || Date.now() - lcOkAt < 120000, at: lc.at, error: lc.error || null } : null } }); await chrome.storage.local.set({ dcBeat: Date.now() }); }
+    if (Date.now() - dcBeat > 5 * 60000) { await sendBeat(state, dcOk); await chrome.storage.local.set({ dcBeat: Date.now() }); }
   } catch (e) {}
 }
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') keepDiscord(); });
