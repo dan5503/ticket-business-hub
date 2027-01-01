@@ -491,6 +491,7 @@ async function dpTab() {
 }
 async function dpAsk(paths) {
   const tab = await dpTab();
+  if (!tab.ours && !(await dpSignedIn(tab.id))) await dpRenew();
   try {
     const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', args: [paths], func: async (list) => {
       const out = [], nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -569,9 +570,18 @@ const dpShows = (rows) => (rows || []).map((r) => ({ key: [r.ticket_url || r.eve
 // DataPLT only renews its sign-in in a tab you're using, so a hidden tab can look signed out when you aren't.
 // Ask for a refresh only when a tab really is signed in; with none open, try a background tab at most every 4 hours.
 const dpSignedIn = async (id) => { try { const [r] = await chrome.scripting.executeScript({ target: { tabId: id }, world: 'MAIN', func: () => { try { const s = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((x) => /^sb-.*-auth-token$/.test(x)))); return !!(s && s.access_token && (!s.expires_at || s.expires_at * 1000 > Date.now() + 60000)); } catch (e) { return false; } } }); return !!(r && r.result); } catch (e) { return false; } };
+// The sign-in lasts about an hour and an open tab only renews it while you look at it. A freshly loaded page renews it straight away, and all
+// DataPLT tabs share it, so open one in the background for a few seconds. If that doesn't help, you really are signed out.
+let dpRenewAt = 0;
+async function dpRenew(force) {
+  if (Date.now() - dpRenewAt < (force ? 60000 : 20 * 60000)) return false;
+  dpRenewAt = Date.now();
+  const t = await chrome.tabs.create({ url: DP + '/presale-calls', active: false, pinned: true });
+  try { for (let i = 0; i < 10; i++) { await wait(2000); if (await dpSignedIn(t.id)) return true; } return false; } catch (e) { return false; } finally { chrome.tabs.remove(t.id).catch(() => {}); }
+}
 async function dpReady() {
   const open = (await chrome.tabs.query({ url: DP + '/*' })).filter((t) => !t.discarded).sort((x, y) => (y.lastAccessed || 0) - (x.lastAccessed || 0)); // the tab you used last
-  if (open.length) { const ok = await dpSignedIn(open[0].id); dpNote(ok); return ok; }
+  if (open.length) { const ok = (await dpSignedIn(open[0].id)) || (await dpRenew()); dpNote(ok); return ok; }
   const { dpTry = 0 } = await chrome.storage.local.get('dpTry');
   if (Date.now() - dpTry < 4 * 3600000) return false;
   await chrome.storage.local.set({ dpTry: Date.now() });
@@ -627,21 +637,66 @@ handlers.dpSeen = async ({ url, body }) => {
 };
 
 /* ---------- Pricing Portal: copies of the inventory and reports you open there ---------- */
-const prLast = new Map();
+const prLast = new Map(); let prSeenAt = 0;
 handlers.prSeen = async ({ path, params, body }) => {
+  prSeenAt = Date.now();
   const k = path + '|' + JSON.stringify(params || {}), h = await sha(JSON.stringify(body));
   if (prLast.get(k) === h) return {}; // the page refreshes itself every minute; only send changes
   await rpc('portal_seen_with_key', { p_k: path.replace(/\/\d+(?=\/|$)/g, '/n'), p_params: params || {}, p_body: body });
   prLast.set(k, h); return {};
 };
 
+/* ---------- Pricing Portal: stay connected while its tab is open ----------
+   Every 5 minutes one tiny request from inside your own portal tab shows whether you're still signed in. Every 30 minutes it loads the same
+   four lists the portal's pages load (read only). It never signs in, never opens the portal by itself, and never touches the sign-in page. */
+const PR = 'https://pricingprimelion.com';
+let prBusy = false;
+async function portalKeep(force) {
+  if (prBusy) return; prBusy = true;
+  try {
+    const { prStatus = {}, prData = 0, prReload = 0, prPause = 0 } = await chrome.storage.local.get(['prStatus', 'prData', 'prReload', 'prPause']);
+    const note = (ok, why) => chrome.storage.local.set({ prStatus: { ok, why: ok ? null : why, at: Date.now(), okAt: ok ? Date.now() : prStatus.okAt || null } });
+    const tabs = (await chrome.tabs.query({ url: PR + '/*' })).sort((x, y) => (y.lastAccessed || 0) - (x.lastAccessed || 0)), tab = tabs.find((t) => !t.discarded) || tabs[0];
+    if (!tab) { const login = (await chrome.tabs.query({ url: 'https://*.cloudflareaccess.com/*' })).some((t) => /pricingprimelion/.test(t.url || '')); return void (await note(false, login ? 'signin' : 'closed')); }
+    if (tab.autoDiscardable) chrome.tabs.update(tab.id, { autoDiscardable: false }).catch(() => {});
+    if (tab.discarded) { await chrome.tabs.reload(tab.id); return; }
+    if (tab.status !== 'complete' || (!force && Date.now() - (prStatus.at || 0) < 5 * 60000)) return;
+    if (Date.now() < prPause) return void (await note(false, 'busy'));
+    const ask = async (paths) => { const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, args: [paths], func: async (list) => {
+      const out = [];
+      for (const p of list) {
+        if (out.length) await new Promise((r) => setTimeout(r, 3000));
+        try { const r = await fetch(p, { credentials: 'include', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(45000) }), json = r.ok && /json/.test(r.headers.get('content-type') || ''); out.push({ s: r.status, j: json ? await r.json() : null }); if (!json) break; } catch (e) { out.push({ s: 0, j: null }); break; }
+      }
+      return out;
+    } }); return (res && res.result) || []; };
+    const [st] = await ask(['/api/inventory/sync-status']);
+    if (st && (st.s === 403 || st.s === 429) && Date.now() - prSeenAt > 10 * 60000) { await chrome.storage.local.set({ prPause: Date.now() + 6 * 3600000 }); return void (await note(false, 'busy')); }
+    if (!(st && st.j) && Date.now() - prSeenAt > 10 * 60000) {
+      await note(false, 'signin');
+      // a plain reload often renews the sign-in by itself; only when you aren't looking at that tab, at most once an hour
+      if (!tab.active && Date.now() - prReload > 3600000) { await chrome.storage.local.set({ prReload: Date.now() }); chrome.tabs.reload(tab.id).catch(() => {}); }
+      return;
+    }
+    await note(true);
+    if (st && st.j && Date.now() - prData > 30 * 60000) {
+      await chrome.storage.local.set({ prData: Date.now() });
+      const day = (n) => new Date(Date.now() - n * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), week = { dateFrom: day(6), dateTo: day(0) };
+      const want = [['/api/inventory', { page: '0', limit: '250' }], ['/api/reports/sales/recent', { ...week, limit: '100', offset: '0' }], ['/api/reports/sales', week], ['/api/reports/purchases', week]];
+      const got = await ask(want.map(([p, q]) => p + '?' + new URLSearchParams(q)));
+      for (let i = 0; i < got.length; i++) if (got[i].j) await handlers.prSeen({ path: want[i][0], params: want[i][1], body: got[i].j });
+    }
+  } catch (e) {} finally { prBusy = false; }
+}
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lc') portalKeep(); });
+
 /* ---------- keep the Discord sales tabs alive ----------
    Every minute: does each open sales tab still answer? If not (extension updated, tab put to sleep), reload that tab,
    at most once every 10 minutes. The hub is told, so it can warn you when sales stop coming in. */
 const SALES_TAB = /danielbehnam-sales|plt-sales/i;
 async function sendBeat(state, ok) {
-  const { lcStatus: lc, dpStatus: dp, dcUrl: url = {} } = await chrome.storage.local.get(['lcStatus', 'dpStatus', 'dcUrl']);
-  await rpc('ext_beat_with_key', { p_state: { v: chrome.runtime.getManifest().version, state, ok, lc: lc ? { ok: Boolean(lc.ok) || Date.now() - lcOkAt < 120000, at: lc.at, error: lc.error || null } : null, dp: dp || null, url } });
+  const { lcStatus: lc, dpStatus: dp, dcUrl: url = {}, prStatus: pr } = await chrome.storage.local.get(['lcStatus', 'dpStatus', 'dcUrl', 'prStatus']);
+  await rpc('ext_beat_with_key', { p_state: { v: chrome.runtime.getManifest().version, state, ok, lc: lc ? { ok: Boolean(lc.ok) || Date.now() - lcOkAt < 120000, at: lc.at, error: lc.error || null } : null, dp: dp || null, url, pr: pr || null } });
 }
 // "Reconnect" or "Check all now" on the hub's Connections page: look at each sign-in right away instead of at the next turn
 let siteCheckAt = 0;
@@ -651,7 +706,8 @@ handlers.siteCheck = async () => {
   const r = await fetch(LC + '/api/state?include=restocks', { credentials: 'include', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(15000) }).catch(() => null);
   if (r) { await chrome.storage.local.set({ lcStatus: { ok: r.ok, at: Date.now(), error: r.ok ? null : 'signin' } }); if (r.ok && lcErrs) { lcErrs = 0; lcBeat = 0; lcLoop(); } }
   const tab = (await chrome.tabs.query({ url: DP + '/*' })).filter((t) => !t.discarded).sort((x, y) => (y.lastAccessed || 0) - (x.lastAccessed || 0))[0];
-  if (tab) await dpNote(await dpSignedIn(tab.id));
+  if (tab) await dpNote((await dpSignedIn(tab.id)) || (await dpRenew(true)));
+  await portalKeep(true);
   await sheetSync().catch(() => {});
   await chrome.storage.local.set({ dcBeat: 0 }); await keepDiscord();
   return {};

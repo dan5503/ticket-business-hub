@@ -13,7 +13,7 @@ function row(c, pcDown, again) {
   const held = pcDown && c.pc && c.s === "down", broken = !held && (c.s === "down" || (c.s === "paused" && !c.until)), trying = broken && waiting.has(c.k);
   const [label, tone] = trying ? ["Waiting for you to sign in…", "warn"] : held ? ["Waiting for Chrome", "warn"] : c.lab ? [c.lab, "bad"] : c.g === "hub" && c.s === "down" ? ["Not working", "bad"] : c.g === "hub" && c.s === "up" ? ["Working", "good"] : STATE[c.s] || STATE.down;
   const when = c.k === "storage" ? `${fmtInt(c.mb)} of ${fmtInt(c.of)} MB used` : c.day ? `data from ${fmtDate(c.day)}` : c.at ? `${c.s === "manual" ? "last saved" : "last worked"} ${ago(c.at)}` : "";
-  const extra = c.last && ["mine", "plt"].includes(c.k) ? `, last sale ${ago(c.last)}` : c.last && c.k === "sheet" ? `, last change ${ago(c.last)}` : "";
+  const extra = c.last && ["mine", "plt"].includes(c.k) ? `, last sale ${ago(c.last)}` : c.last && c.k === "sheet" ? `, last change ${ago(c.last)}` : c.last && c.k === "portal" ? `, last copy ${ago(c.last)}` : "";
   return h("li", { class: `cx-row cx-${broken ? "down" : held ? "paused" : c.s}` }, h("i", { class: "cx-dot", "aria-hidden": "true" }),
     h("div", { class: "cx-main" }, h("b", { text: c.n }), h("span", { class: `pill ${tone}`, text: label }), c.site ? h("span", { class: "cx-site", text: c.site }) : "", h("small", { text: c.does }),
       broken || c.s === "paused" ? h("p", { text: trying ? "Sign in on the tab that opened, then come back here. This turns green by itself." : `${c.until ? `Starts again ${at(c.until)}. ` : ""}${c.fix}` }) : "", c.note ? h("small", { text: `Last result: ${c.note}` }) : ""),

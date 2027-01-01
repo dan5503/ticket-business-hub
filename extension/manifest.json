@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ALLPWST Discord Data",
-  "version": "3.3",
+  "version": "3.4",
   "description": "Sends your Discord sales, your inventory Google Sheet, Lion Checker drops, DataPLT lists and Pricing Portal reports to your Business Hub.",
   "permissions": [
     "storage",
